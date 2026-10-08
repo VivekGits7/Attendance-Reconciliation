@@ -8,6 +8,7 @@
     "test:watch": "vitest",
     "db:migrate": "bun scripts/migrate.ts",
     "db:check": "bun scripts/check-db.ts",
+    "hr:create": "bun scripts/create-hr-user.ts",
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview"

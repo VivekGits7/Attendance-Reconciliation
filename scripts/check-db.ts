@@ -1,14 +1,8 @@
 import { SQL } from "bun";
 import assert from "node:assert/strict";
 
-const env = await Bun.file(new URL("../.env", import.meta.url)).text();
-const connection =
-  process.env["DB-CONNECTION-STRING"] ??
-  env
-    .match(/^DB-CONNECTION-STRING\s*=\s*(.+)$/m)?.[1]
-    ?.trim()
-    .replace(/^(['"])(.*)\1$/, "$2");
-if (!connection) throw new Error("DB-CONNECTION-STRING is missing.");
+const connection = process.env.DB_CONNECTION_STRING;
+if (!connection) throw new Error("DB_CONNECTION_STRING is missing.");
 const sql = new SQL(connection, { max: 1 });
 const rollback = new Error("Expected rollback");
 let stage = "initialization";

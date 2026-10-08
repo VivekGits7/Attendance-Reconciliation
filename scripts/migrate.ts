@@ -1,14 +1,7 @@
 import { SQL } from "bun";
 
-// Bun's dotenv loader does not expose hyphenated names; support the existing private key.
-const envText = await Bun.file(new URL("../.env", import.meta.url)).text();
-const connection =
-  process.env["DB-CONNECTION-STRING"] ??
-  envText
-    .match(/^DB-CONNECTION-STRING\s*=\s*(.+)$/m)?.[1]
-    ?.trim()
-    .replace(/^(['"])(.*)\1$/, "$2");
-if (!connection) throw new Error("DB-CONNECTION-STRING is missing.");
+const connection = process.env.DB_CONNECTION_STRING;
+if (!connection) throw new Error("DB_CONNECTION_STRING is missing.");
 const sql = new SQL(connection, { max: 1 });
 try {
   for (const migration of [

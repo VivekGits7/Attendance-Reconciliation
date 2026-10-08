@@ -24,6 +24,14 @@ Create an HR user in Supabase Authentication, then add that user's UUID to the a
 insert into public.attendance_members (user_id) values ('APPROVED-HR-USER-UUID');
 ```
 
+Alternatively, provision and approve a new HR user with the local script. It prompts for any missing email, password, and Supabase secret key. Password and key input stay hidden:
+
+```sh
+bun run hr:create
+```
+
+The script creates an email-confirmed Supabase Auth user and adds its UUID to `attendance_members`. `SUPABASE_SECRET_KEY` in `.env` is optional when the key is entered at the prompt, and the legacy `SUPABASE_SERVICE_ROLE_KEY` is also supported. Never prefix either key with `VITE_` or expose it in frontend code.
+
 The app uses email/password login for provisioned users. Only allowlisted users can access saved attendance records. Audit events are written by database triggers; the frontend cannot edit them.
 
 1. Sign in with an approved HR account.
