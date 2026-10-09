@@ -3385,7 +3385,7 @@
           "Reports"
         ],
         "summary": "Export a report",
-        "description": "Build an Excel or CSV report and send it straight back as a file download.\n\n- **date_from**, **date_to**: optional live period, both or neither\n- **report_id**: optional saved report, overrides the dates\n- **manager_name**: optional, one manager's span of control\n- **needs_attention_only**: optional, defaults to false\n- **format**: xlsx or csv, defaults to xlsx\n- xlsx has Summary, Employees, Missed dates and Managers sheets, csv has Employees only\n- the file name comes back in the Content-Disposition header",
+        "description": "Build a PDF, Excel or CSV report and send it straight back as a file download.\n\n- **date_from**, **date_to**: optional live period, both or neither\n- **report_id**: optional saved report, overrides the dates\n- **manager_name**: optional, one manager's span of control\n- **needs_attention_only**: optional, defaults to false\n- **search**: optional, employee name or code contains this text\n- **finding**: optional, one of all_recorded, some_missed, absent_all_days, not_scheduled\n- **reviewed**: optional, saved reports only, true or false\n- **sort_by**: optional, employee_name, employee_code, manager_name, compliance, missed_days\n- **sort_order**: optional, one of a_to_z, z_to_a, latest, oldest, defaults to a_to_z\n- **format**: pdf, xlsx or csv, defaults to pdf\n- summary, top and bottom 5, weekly trend and managers follow the dates and manager\n- employee lists follow every filter above, in the chosen sort order\n- pdf mirrors the dashboard look, xlsx has one sheet per section, csv stacks the same sections\n- returns 503 when the PDF printer is unavailable\n- the file name comes back in the Content-Disposition header",
         "operationId": "post_export_api_reports_export_post",
         "requestBody": {
           "content": {
@@ -3405,11 +3405,17 @@
                 "description": "Attachment header with the download file name",
                 "schema": {
                   "type": "string",
-                  "example": "attachment; filename=\"attendance_2026-09-07_2026-09-13.xlsx\""
+                  "example": "attachment; filename=\"attendance_2026-09-07_2026-09-13.pdf\""
                 }
               }
             },
             "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
                   "type": "string",
@@ -3480,6 +3486,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotFoundResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PDF printer unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableResponse"
                 }
               }
             }
@@ -5126,6 +5142,7 @@
       "ExportFormat": {
         "type": "string",
         "enum": [
+          "pdf",
           "xlsx",
           "csv"
         ],
@@ -5206,12 +5223,73 @@
               false
             ]
           },
+          "search": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search",
+            "description": "Only employees whose name or code contains this text",
+            "examples": [
+              "Sen"
+            ]
+          },
+          "finding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Finding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only employees with this finding",
+            "examples": [
+              "some_missed"
+            ]
+          },
+          "reviewed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed",
+            "description": "Saved reports only, reviewed or not reviewed",
+            "examples": [
+              null
+            ]
+          },
+          "sort_by": {
+            "$ref": "#/components/schemas/ReportEmployeeSortBy",
+            "description": "Employee list sort column",
+            "default": "employee_name",
+            "examples": [
+              "employee_name"
+            ]
+          },
+          "sort_order": {
+            "$ref": "#/components/schemas/SortOrder",
+            "description": "Employee list sort direction",
+            "default": "a_to_z",
+            "examples": [
+              "a_to_z"
+            ]
+          },
           "format": {
             "$ref": "#/components/schemas/ExportFormat",
             "description": "File format",
-            "default": "xlsx",
+            "default": "pdf",
             "examples": [
-              "xlsx"
+              "pdf"
             ]
           }
         },
@@ -5220,9 +5298,13 @@
         "example": {
           "date_from": "2026-09-01",
           "date_to": "2026-09-07",
-          "format": "xlsx",
+          "finding": "some_missed",
+          "format": "pdf",
           "manager_name": "Manager One",
-          "needs_attention_only": false
+          "needs_attention_only": false,
+          "search": "Sen",
+          "sort_by": "employee_name",
+          "sort_order": "a_to_z"
         }
       },
       "FileIssueData": {

@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir --upgrade pip uv
 
 COPY pyproject.toml /app/
 RUN uv sync --no-install-project --no-dev
+RUN /app/.venv/bin/playwright install --with-deps chromium
 
 COPY . /app/
 

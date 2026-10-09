@@ -79,6 +79,7 @@ export const reportApi = {
       () =>
         axiosInstance.post<Blob>("/api/reports/export", body, {
           responseType: "blob",
+          timeout: 90_000,
         }),
       `attendance.${body.format ?? "xlsx"}`,
     ),

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Download, Save, Check } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Download, Check } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
@@ -9,51 +10,61 @@ import { errorMessage } from "@/redux/axios";
 import { showToast } from "@/utils/toast";
 import type { FilterValues, Schema } from "@/types/contracts";
 
-export function ReportActions({
+export type ReportMode = "save" | "export";
+
+const FINDING_LABELS: Record<string, string> = {
+  all_recorded: "All days recorded",
+  some_missed: "Some days missed",
+  absent_all_days: "All expected days missed",
+  not_scheduled: "Not scheduled",
+};
+const SORT_ORDER_LABELS: Record<string, string> = {
+  a_to_z: "ascending",
+  z_to_a: "descending",
+  latest: "latest first",
+  oldest: "oldest first",
+};
+
+export function ReportDialog({
+  mode,
   scope,
+  close,
   onSaved,
   onExported,
-  disabled = false,
 }: {
+  mode: ReportMode;
   scope: FilterValues;
+  close: () => void;
   onSaved: (report: Schema<"SavedReportData">) => void;
   onExported: () => void;
-  disabled?: boolean;
 }) {
-  const [mode, setMode] = useState<"save" | "export" | null>(null);
   const [name, setName] = useState("");
-  const [format, setFormat] = useState<Schema<"ExportFormat">>("xlsx");
-  const [attention, setAttention] = useState(false);
+  const [params] = useSearchParams();
+  const table = (key: string) => params.get(`employees.${key}`) ?? "";
+  const search = table("search").trim();
+  const finding = table("finding") as Schema<"Finding"> | "";
+  const reviewed = scope.report_id ? table("reviewed") : "";
+  const sortBy = (table("sort_by") ||
+    "employee_name") as Schema<"ReportEmployeeSortBy">;
+  const sortOrder = (table("sort_order") || "a_to_z") as Schema<"SortOrder">;
+  const [format, setFormat] = useState<Schema<"ExportFormat">>("pdf");
+  const [attention, setAttention] = useState(
+    table("needs_attention") === "true",
+  );
+  const applied = [
+    search && `Search: ${search}`,
+    finding && `Finding: ${FINDING_LABELS[finding] ?? finding}`,
+    reviewed && (reviewed === "true" ? "Reviewed only" : "Not reviewed only"),
+    `Sorted by ${sortBy.replaceAll("_", " ")}, ${SORT_ORDER_LABELS[sortOrder] ?? sortOrder}`,
+  ].filter(Boolean) as string[];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const open = (next: typeof mode) => {
-    setError("");
-    setName("");
-    setMode(next);
-  };
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          disabled={disabled || Boolean(scope.report_id)}
-          onClick={() => open("save")}
-          title={scope.report_id ? "This report is already saved" : undefined}
-        >
-          <Save size={15} /> Save for review
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={disabled}
-          onClick={() => open("export")}
-        >
-          <Download size={15} /> Export report
-        </Button>
-      </div>
       <Modal
-        open={mode !== null}
+        open
         onOpenChange={(value) => {
-          if (!value && !busy) setMode(null);
+          if (!value && !busy) close();
         }}
         title={
           mode === "save"
@@ -85,11 +96,16 @@ export function ReportActions({
                   manager_name: scope.manager_name || null,
                   format,
                   needs_attention_only: attention,
+                  search: search || null,
+                  finding: finding || null,
+                  reviewed: reviewed ? reviewed === "true" : null,
+                  sort_by: sortBy,
+                  sort_order: sortOrder,
                 });
                 onExported();
                 showToast("Your report is ready to download.");
               }
-              setMode(null);
+              close();
             } catch (reason) {
               setError(errorMessage(reason));
             } finally {
@@ -124,14 +140,29 @@ export function ReportActions({
                   onChange={(value) => setFormat(value as typeof format)}
                   options={[
                     {
+                      value: "pdf",
+                      label: "PDF · Dashboard look, ready to share",
+                    },
+                    {
                       value: "xlsx",
                       label:
-                        "Excel workbook · Summary, employees, missed dates & managers",
+                        "Excel · Every section, one sheet each, with daily punches",
                     },
-                    { value: "csv", label: "CSV · Employee attendance" },
+                    {
+                      value: "csv",
+                      label: "CSV · Every section in one file",
+                    },
                   ]}
                 />
               </Field>
+              <div className="export-scope">
+                <span>Employee list follows your current table view</span>
+                <ul>
+                  {applied.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
               <label className="flex min-h-11 items-center gap-3 text-sm">
                 <input
                   type="checkbox"

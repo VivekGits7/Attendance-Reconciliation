@@ -357,6 +357,24 @@ class Punch:
         return {(row["employee_code"], row["attendance_date"]) for row in rows}
 
     @classmethod
+    async def times_between(
+        cls, date_from: date, date_to: date
+    ) -> dict[str, dict[date, tuple[datetime | None, datetime | None]]]:
+        # SQL
+        query = """
+            SELECT employee_code, attendance_date, first_punch, last_punch
+            FROM punches
+            WHERE attendance_date BETWEEN $1 AND $2
+        """
+        times: dict[str, dict[date, tuple[datetime | None, datetime | None]]] = {}
+        for row in await execute_query(query, date_from, date_to):
+            times.setdefault(row["employee_code"], {})[row["attendance_date"]] = (
+                row["first_punch"],
+                row["last_punch"],
+            )
+        return times
+
+    @classmethod
     async def times_for(
         cls, employee_code: str, date_from: date, date_to: date
     ) -> dict[date, tuple[datetime | None, datetime | None]]:

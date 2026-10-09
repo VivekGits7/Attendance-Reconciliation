@@ -8,9 +8,10 @@ from app.common import (
     COMMON_ERROR_RESPONSES,
     BadRequestResponse,
     NotFoundResponse,
+    ServiceUnavailableResponse,
     SortOrder,
 )
-from app.common.spreadsheet import CSV_CONTENT_TYPE, XLSX_CONTENT_TYPE
+from app.common.spreadsheet import CSV_CONTENT_TYPE, PDF_CONTENT_TYPE, XLSX_CONTENT_TYPE
 from app.error import AppException, DatabaseException, validate_uuid
 from app.limiter import limiter
 from app.logger import get_logger
@@ -60,7 +61,11 @@ DATE_TO_QUERY = Query(None, description="Period end, defaults to last full week"
 REPORT_ID_QUERY = Query(None, description="Saved report id, overrides the dates")
 MANAGER_QUERY = Query(None, max_length=200, description="Only this L1 manager's team")
 EXPORT_FILE_SCHEMA = {"schema": {"type": "string", "format": "binary"}}
-EXPORT_CONTENT = {XLSX_CONTENT_TYPE: EXPORT_FILE_SCHEMA, CSV_CONTENT_TYPE: EXPORT_FILE_SCHEMA}
+EXPORT_CONTENT = {
+    PDF_CONTENT_TYPE: EXPORT_FILE_SCHEMA,
+    XLSX_CONTENT_TYPE: EXPORT_FILE_SCHEMA,
+    CSV_CONTENT_TYPE: EXPORT_FILE_SCHEMA,
+}
 
 
 @router.get(
@@ -399,6 +404,7 @@ async def patch_review(
     responses={
         **COMMON_ERROR_RESPONSES,
         **REPORT_ERROR_RESPONSES,
+        503: {"model": ServiceUnavailableResponse, "description": "PDF printer unavailable"},
         200: {
             "description": "Report file sent as a download",
             "content": EXPORT_CONTENT,
@@ -407,7 +413,7 @@ async def patch_review(
                     "description": "Attachment header with the download file name",
                     "schema": {
                         "type": "string",
-                        "example": 'attachment; filename="attendance_2026-09-07_2026-09-13.xlsx"',
+                        "example": 'attachment; filename="attendance_2026-09-07_2026-09-13.pdf"',
                     },
                 }
             },
@@ -421,14 +427,22 @@ async def post_export(
     current_user: User = Depends(get_current_user),
 ) -> Response:
     """
-    Build an Excel or CSV report and send it straight back as a file download.
+    Build a PDF, Excel or CSV report and send it straight back as a file download.
 
     - **date_from**, **date_to**: optional live period, both or neither
     - **report_id**: optional saved report, overrides the dates
     - **manager_name**: optional, one manager's span of control
     - **needs_attention_only**: optional, defaults to false
-    - **format**: xlsx or csv, defaults to xlsx
-    - xlsx has Summary, Employees, Missed dates and Managers sheets, csv has Employees only
+    - **search**: optional, employee name or code contains this text
+    - **finding**: optional, one of all_recorded, some_missed, absent_all_days, not_scheduled
+    - **reviewed**: optional, saved reports only, true or false
+    - **sort_by**: optional, employee_name, employee_code, manager_name, compliance, missed_days
+    - **sort_order**: optional, one of a_to_z, z_to_a, latest, oldest, defaults to a_to_z
+    - **format**: pdf, xlsx or csv, defaults to pdf
+    - summary, top and bottom 5, weekly trend and managers follow the dates and manager
+    - employee lists follow every filter above, in the chosen sort order
+    - pdf mirrors the dashboard look, xlsx has one sheet per section, csv stacks the same sections
+    - returns 503 when the PDF printer is unavailable
     - the file name comes back in the Content-Disposition header
     """
     try:

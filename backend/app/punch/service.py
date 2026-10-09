@@ -281,6 +281,12 @@ async def punch_days_between(date_from: date, date_to: date) -> set[tuple[str, d
     return await Punch.days_between(date_from, date_to)
 
 
+async def punch_times_between(
+    date_from: date, date_to: date
+) -> dict[str, dict[date, tuple[datetime | None, datetime | None]]]:
+    return await Punch.times_between(date_from, date_to)
+
+
 async def punch_times_for(
     employee_code: str, date_from: date, date_to: date
 ) -> dict[date, tuple[datetime | None, datetime | None]]:

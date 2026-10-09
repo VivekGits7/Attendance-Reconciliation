@@ -1,15 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
+  BookmarkPlus,
   CalendarDays,
+  Download,
   History,
+  Upload,
   Users,
   Fingerprint,
-  CircleAlert,
 } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
 import { punchApi } from "@/components/punches/Punchesapi";
-import { ReportActions } from "@/components/reports/ReportActions";
+import {
+  ReportDialog,
+  type ReportMode,
+} from "@/components/reports/ReportDialog";
 import { SavedReportInput } from "@/components/reports/SavedReportInput";
 import { ComplianceOverview } from "@/components/dashboard/ComplianceOverview";
 import { AttendanceTable } from "@/components/dashboard/AttendanceTable";
@@ -51,49 +57,44 @@ export default function Dashboard() {
   const [rosterEffective, setRosterEffective] = useState("");
   const [recordsTab, setRecordsTab] = useState("roster");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [reportMode, setReportMode] = useState<ReportMode | null>(null);
   const refresh = () => setRevision((value) => value + 1);
   const scopeKey = JSON.stringify(scope);
   const { draft, error, update } = useAutoFilters(scope, setScope, (next) => {
     queryFor("/api/reports/dashboard", next);
   });
+  const [params] = useSearchParams();
+  const datesPicked =
+    params.has("period.date_from") || Boolean(params.get("period.report_id"));
+  const imports = useResource(
+    (signal) => punchApi.imports({ limit: 1, sort_order: "latest" }, signal),
+    String(revision),
+  );
+  const latestImport = imports.data?.data[0];
+  const waitingForDefault = !datesPicked && imports.loading;
+  const defaultPeriod = () =>
+    latestImport
+      ? { date_from: latestImport.date_from, date_to: latestImport.date_to }
+      : lastWeek();
+  useEffect(() => {
+    if (datesPicked || imports.loading || !latestImport) return;
+    setScope({ ...scope, ...defaultPeriod(), report_id: "" });
+  }, [datesPicked, imports.loading]);
   const resource = useResource(
     (signal) =>
-      reportApi.dashboard(queryFor("/api/reports/dashboard", scope), signal),
-    scopeKey + revision,
+      waitingForDefault
+        ? new Promise<never>(() => undefined)
+        : reportApi.dashboard(
+            queryFor("/api/reports/dashboard", scope),
+            signal,
+          ),
+    `${scopeKey}${revision}${waitingForDefault}`,
   );
   const saved = useResource(
     (signal) => reportApi.saved({ limit: 100, sort_order: "latest" }, signal),
     String(revision),
   );
-  const imports = useResource(
-    (signal) => punchApi.imports({ limit: 1, sort_order: "latest" }, signal),
-    String(revision),
-  );
-  const coverage = useResource(
-    (signal) =>
-      scope.report_id
-        ? Promise.resolve(undefined)
-        : punchApi.coverage(
-            { date_from: scope.date_from, date_to: scope.date_to, limit: 1 },
-            signal,
-          ),
-    scopeKey + revision,
-  );
   const dashboard = resource.data?.data;
-  const latestImport = imports.data?.data[0];
-  const noPunches =
-    dashboard &&
-    !scope.report_id &&
-    !coverage.loading &&
-    coverage.data?.total === 0;
-  const partialCoverage =
-    dashboard &&
-    !scope.report_id &&
-    !coverage.loading &&
-    coverage.data?.date_from &&
-    coverage.data?.date_to &&
-    (dashboard.period.date_from < coverage.data.date_from ||
-      dashboard.period.date_to > coverage.data.date_to);
   const resolvedScope = dashboard
     ? {
         ...scope,
@@ -126,15 +127,18 @@ export default function Dashboard() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <ReportActions
-              scope={resolvedScope}
+            <Button
+              variant="secondary"
+              onClick={() => setImporting({ kind: "punches" })}
+            >
+              <Upload size={15} /> Import punches
+            </Button>
+            <Button
               disabled={resource.loading || !dashboard}
-              onSaved={(report) => {
-                selectReport(report);
-                refresh();
-              }}
-              onExported={refresh}
-            />
+              onClick={() => setReportMode("export")}
+            >
+              <Download size={15} /> Export report
+            </Button>
           </div>
         </div>
         <section className="panel period-panel">
@@ -194,14 +198,32 @@ export default function Dashboard() {
                   revision={revision}
                   onChange={(report) => {
                     if (report) selectReport(report);
-                    else setScope({ ...scope, ...lastWeek(), report_id: "" });
+                    else
+                      setScope({ ...scope, ...defaultPeriod(), report_id: "" });
                   }}
                 />
               </Field>
               <button
                 type="button"
                 className="saved-history-button"
+                aria-label="Save this period for review"
+                title={
+                  scope.report_id
+                    ? "This report is already saved"
+                    : "Save this period for review"
+                }
+                disabled={
+                  Boolean(scope.report_id) || resource.loading || !dashboard
+                }
+                onClick={() => setReportMode("save")}
+              >
+                <BookmarkPlus size={18} />
+              </button>
+              <button
+                type="button"
+                className="saved-history-button"
                 aria-label="Browse saved report history"
+                title="Browse saved report history"
                 onClick={() => setHistoryOpen(true)}
               >
                 <History size={18} />
@@ -216,79 +238,6 @@ export default function Dashboard() {
         </section>
         {resource.error && (
           <ErrorNotice error={resource.error} retry={resource.refresh} />
-        )}
-        {coverage.error && !scope.report_id && (
-          <ErrorNotice
-            error={`Could not check access-card records: ${coverage.error}`}
-            retry={coverage.refresh}
-          />
-        )}
-        {(noPunches || partialCoverage) && dashboard && (
-          <div
-            role="status"
-            className="flex flex-col gap-4 rounded-lg border border-border bg-[var(--amber-soft)] p-5 sm:flex-row sm:items-center"
-          >
-            <CircleAlert size={20} className="shrink-0 text-[var(--amber)]" />
-            <div className="flex-1 space-y-1">
-              <p className="font-semibold">
-                {noPunches
-                  ? "No access-card records for this period"
-                  : "Selected dates extend beyond saved access-card records"}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {noPunches ? (
-                  <>
-                    No punches are saved from {dashboard.period.date_from} to{" "}
-                    {dashboard.period.date_to}.
-                  </>
-                ) : (
-                  <>
-                    Saved punches in this report run from{" "}
-                    {coverage.data?.date_from} to {coverage.data?.date_to}.
-                  </>
-                )}{" "}
-                Scheduled days without punches count as absent and reduce
-                compliance.
-                {latestImport && (
-                  <>
-                    {" "}
-                    Your latest import covers {latestImport.date_from} to{" "}
-                    {latestImport.date_to}.
-                  </>
-                )}
-              </p>
-            </div>
-            {latestImport &&
-            (latestImport.date_from !== dashboard.period.date_from ||
-              latestImport.date_to !== dashboard.period.date_to) ? (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setScope({
-                    ...scope,
-                    date_from: latestImport.date_from,
-                    date_to: latestImport.date_to,
-                    report_id: "",
-                  });
-                }}
-              >
-                View latest import <ArrowRight size={16} />
-              </Button>
-            ) : (
-              !imports.loading &&
-              !imports.error && (
-                <Button
-                  variant="secondary"
-                  onClick={() => setImporting({ kind: "punches" })}
-                >
-                  Import access-card records
-                </Button>
-              )
-            )}
-            {imports.error && (
-              <ErrorNotice error={imports.error} retry={imports.refresh} />
-            )}
-          </div>
         )}
         <ComplianceOverview data={dashboard} loading={resource.loading} />
       </section>
@@ -387,6 +336,18 @@ export default function Dashboard() {
             if (importing.kind === "roster") setRosterEffective("");
             refresh();
           }}
+        />
+      )}
+      {reportMode && (
+        <ReportDialog
+          mode={reportMode}
+          scope={resolvedScope}
+          close={() => setReportMode(null)}
+          onSaved={(report) => {
+            selectReport(report);
+            refresh();
+          }}
+          onExported={refresh}
         />
       )}
       <Modal

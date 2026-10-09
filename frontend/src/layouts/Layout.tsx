@@ -4,7 +4,7 @@ import { LogOut, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { authApi } from "@/components/auth/Authapi";
 import { Button } from "@/components/ui/button";
-import { useAppDispatch } from "@/redux/hooks";
+import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { signedOut } from "@/redux/authSlice";
 import { errorMessage } from "@/redux/axios";
 import { showToast } from "@/utils/toast";
@@ -20,6 +20,9 @@ const navigation = [
 
 export default function Layout() {
   const dispatch = useAppDispatch();
+  const user = useAppSelector((state) => state.auth.user);
+  const name = user?.full_name?.trim();
+  const email = user?.email;
   const { resolvedTheme, setTheme } = useTheme();
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState("overview");
@@ -78,11 +81,26 @@ export default function Layout() {
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <span className="workspace-status hidden sm:inline-flex">
-              <span /> HR workspace
+              {name && (
+                <span
+                  className="max-w-[200px] truncate font-medium text-white"
+                  title={name}
+                >
+                  {name}
+                </span>
+              )}
+              {name && email && (
+                <span className="workspace-status-divider" aria-hidden />
+              )}
+              {email && (
+                <span className="max-w-[240px] truncate" title={email}>
+                  {email}
+                </span>
+              )}
             </span>
             <Button
               variant="ghost"
-              className="px-3"
+              className="px-3 text-white/80 hover:bg-white/10 hover:text-white"
               aria-label={
                 resolvedTheme === "dark"
                   ? "Switch to light theme"
@@ -100,7 +118,7 @@ export default function Layout() {
             </Button>
             <Button
               variant="secondary"
-              className="sign-out"
+              className="sign-out border-white/40 bg-transparent text-white hover:bg-white/10"
               busy={busy}
               onClick={async () => {
                 setBusy(true);

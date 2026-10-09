@@ -17,6 +17,7 @@ from app.error import BadRequestException, PayloadTooLargeException
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 CSV_CONTENT_TYPE = "text/csv"
+PDF_CONTENT_TYPE = "application/pdf"
 SPREADSHEET_EXTENSIONS = {".xlsx": XLSX_CONTENT_TYPE, ".csv": CSV_CONTENT_TYPE}
 FILE_NAME_MAX_LENGTH = 255
 EXCEL_EPOCH = datetime(1899, 12, 30)

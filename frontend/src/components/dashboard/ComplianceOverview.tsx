@@ -1,11 +1,12 @@
 import {
-  CalendarDays,
-  CalendarCheck2,
-  CalendarX2,
-  TrendingUp,
   ArrowUpRight,
-  Trophy,
+  CalendarRange,
   CircleAlert,
+  Gauge,
+  Info,
+  Trophy,
+  UserCheck,
+  UserX,
 } from "lucide-react";
 import { percent } from "@/utils/format";
 import { WeeklyTrendChart } from "@/components/dashboard/WeeklyTrendChart";
@@ -19,43 +20,68 @@ export function ComplianceOverview({
   loading: boolean;
 }) {
   const summary = data?.summary;
+  const expected = summary?.expected_days;
+  const present = summary?.present_days;
+  const absent = summary?.absent_days;
   const metrics = [
     {
       label: "Overall compliance",
-      value: summary?.compliance != null ? percent(summary.compliance) : "—",
       hint: "Recorded vs. expected office days",
-      Icon: TrendingUp,
+      value: summary?.compliance != null ? percent(summary.compliance) : "—",
+      Icon: Gauge,
       tone: "purple",
+      help: "Share of expected office days that have an access-card punch.",
+      math:
+        summary?.compliance != null
+          ? `${present} of ${expected} expected days = ${percent(summary.compliance)}`
+          : undefined,
     },
     {
       label: "Expected days",
-      value: summary?.expected_days.toLocaleString() ?? "—",
       hint: "Based on your team’s schedules",
-      Icon: CalendarDays,
+      value: expected?.toLocaleString() ?? "—",
+      Icon: CalendarRange,
       tone: "neutral",
+      help: "Office days the roster says your team should be in during these dates. Weekends, holidays and days off are left out.",
+      math: undefined,
     },
     {
       label: "Present days",
-      value: summary?.present_days.toLocaleString() ?? "—",
       hint: "Confirmed by access-card records",
-      Icon: CalendarCheck2,
+      value: present?.toLocaleString() ?? "—",
+      Icon: UserCheck,
       tone: "green",
+      help: "Expected office days with at least one access-card punch. Punches on days off don’t count here.",
+      math: undefined,
     },
     {
       label: "Absent days",
-      value: summary?.absent_days.toLocaleString() ?? "—",
       hint: "Expected days without a record",
-      Icon: CalendarX2,
+      value: absent?.toLocaleString() ?? "—",
+      Icon: UserX,
       tone: "amber",
+      help: "Expected office days with no punch at all.",
+      math:
+        expected != null && present != null
+          ? `${expected} expected − ${present} present = ${absent}`
+          : undefined,
     },
   ];
   return (
     <>
       <div className="metric-grid" aria-busy={loading}>
-        {metrics.map(({ label, value, hint, Icon, tone }) => (
-          <article className={`metric-card ${tone}`} key={label}>
+        {metrics.map(({ label, value, hint, Icon, tone, help, math }) => (
+          <article
+            className={`metric-card ${tone}`}
+            key={label}
+            tabIndex={0}
+            aria-describedby={`metric-help-${tone}`}
+          >
             <div className="metric-label">
-              {label}
+              <span className="inline-flex items-center gap-1.5">
+                {label}
+                <Info size={13} className="metric-info" aria-hidden />
+              </span>
               <span className="metric-icon">
                 <Icon size={18} strokeWidth={1.8} />
               </span>
@@ -68,6 +94,15 @@ export function ComplianceOverview({
               {value}
             </strong>
             <p>{hint}</p>
+            <span
+              id={`metric-help-${tone}`}
+              role="tooltip"
+              className="metric-tooltip"
+            >
+              <strong>{label}</strong>
+              {help}
+              {math && <em>{math}</em>}
+            </span>
           </article>
         ))}
       </div>

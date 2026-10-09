@@ -1,4 +1,3 @@
-import csv
 import io
 from datetime import date, datetime
 from fractions import Fraction
@@ -9,20 +8,28 @@ from openpyxl import load_workbook
 from app.error import BadRequestException
 from app.report.enums import DayStatus, Finding
 from app.report.utils import (
+    DayEntry,
     EmployeeResult,
     ExportContent,
     ReviewState,
+    TrendPoint,
     build_csv,
+    build_pdf_html,
     build_workbook,
+    describe_filters,
+    dump_punch_times,
     filter_by_manager,
     live_days,
+    load_punch_times,
     manager_rollup,
     percent,
     rank_employees,
     reconcile,
+    render_pdf,
     saved_days,
     summarize,
     top_and_bottom,
+    trend_chart,
     weekly_trend,
 )
 from app.roster import RosterRow, RosterSnapshot
@@ -36,6 +43,7 @@ from tests.factories import (
     WEDNESDAY,
     WEEK_END,
     WEEK_START,
+    csv_sections,
 )
 
 ALL_DAYS = (True, True, True, True, True)
@@ -294,17 +302,35 @@ class TestDayViews:
 
 
 def export_content(reviews: dict[str, ReviewState] | None = None) -> ExportContent:
+    results = [
+        result("1", [MONDAY, TUESDAY], [TUESDAY], "Manager One"),
+        EmployeeResult("=cmd", "=HYPERLINK()", None, [], []),
+    ]
     return ExportContent(
         title="Week 37",
+        saved=reviews is not None,
         date_from=WEEK_START,
         date_to=WEEK_END,
         manager_name=None,
-        results=[
-            result("1", [MONDAY, TUESDAY], [TUESDAY], "Manager One"),
-            EmployeeResult("=cmd", "=HYPERLINK()", None, [], []),
-        ],
+        scope_results=results,
+        results=results,
         holidays=[(WEDNESDAY, "Festival")],
         reviews=reviews,
+        days={
+            "1": [
+                DayEntry(
+                    MONDAY,
+                    DayStatus.PRESENT,
+                    datetime(2026, 9, 7, 9, 5),
+                    datetime(2026, 9, 7, 18, 10),
+                    None,
+                ),
+                DayEntry(TUESDAY, DayStatus.ABSENT, None, None, None),
+                DayEntry(WEDNESDAY, DayStatus.HOLIDAY, None, None, "Festival"),
+            ]
+        },
+        filters=["Sorted by employee name, ascending"],
+        generated_at=datetime(2026, 9, 14, 10, 30),
     )
 
 
@@ -313,27 +339,122 @@ def test_workbook_has_all_sheets_and_neutralises_formulas() -> None:
 
     workbook = load_workbook(io.BytesIO(build_workbook(export_content(reviews))))
 
-    assert workbook.sheetnames == ["Summary", "Employees", "Missed dates", "Managers"]
+    assert workbook.sheetnames == [
+        "Summary",
+        "Top 5",
+        "Bottom 5",
+        "Weekly trend",
+        "Employees",
+        "Missed dates",
+        "Daily attendance",
+        "Managers",
+    ]
     summary = {row[0]: row[1] for row in workbook["Summary"].iter_rows(values_only=True)}
     assert summary["Overall compliance %"] == 50.0
+    assert summary["Type"] == "Saved report"
+    assert summary["Reviewed"] == 1
     assert summary["Holidays"] == "2026-09-09 Festival"
+    assert summary["Employee list filters"] == "Sorted by employee name, ascending"
     employees = list(workbook["Employees"].iter_rows(values_only=True))
     assert employees[1][:8] == ("1", "Employee 1", "Manager One", 2, 1, 1, 50.0, "Missed days")
     assert employees[1][8:] == ("2026-09-08", "Yes", "Checked")
     assert employees[2][0] == "'=cmd"
     assert employees[2][6] == "Not applicable"
+    top = list(workbook["Top 5"].iter_rows(values_only=True))
+    assert top[1][:4] == (1, 1, "1", "Employee 1")
+    trend = list(workbook["Weekly trend"].iter_rows(values_only=True))
+    assert trend[1][2:] == (2, 1, 50.0)
     missed = list(workbook["Missed dates"].iter_rows(values_only=True))
     assert missed[1][:3] == ("1", "Employee 1", "Manager One")
+    daily = list(workbook["Daily attendance"].iter_rows(values_only=True))
+    assert daily[1][4:8] == ("Monday", "Present", "09:05", "18:10")
+    assert daily[2][5] == "Absent"
+    assert daily[3][5:] == ("Holiday", None, None, "Festival")
     managers = list(workbook["Managers"].iter_rows(values_only=True))
     assert managers[1][:2] == (1, "Manager One")
     assert managers[2][0] == "Not applicable"
 
 
-def test_csv_has_employee_rows_with_bom() -> None:
+def test_csv_stacks_every_section_with_bom() -> None:
     data = build_csv(export_content())
 
     assert data.startswith(b"\xef\xbb\xbf")
-    rows = list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))
-    assert rows[0][0] == "Employee code"
-    assert rows[1][:3] == ["1", "Employee 1", "Manager One"]
-    assert rows[1][9:] == ["", ""]
+    sections = csv_sections(data)
+    assert list(sections) == [
+        "Summary",
+        "Top 5",
+        "Bottom 5",
+        "Weekly trend",
+        "Employees",
+        "Missed dates",
+        "Daily attendance",
+        "Managers",
+    ]
+    employees = sections["Employees"]
+    assert employees[0][0] == "Employee code"
+    assert employees[1][:3] == ["1", "Employee 1", "Manager One"]
+    assert employees[1][9:] == ["", ""]
+    assert sections["Daily attendance"][1][6:8] == ["09:05", "18:10"]
+
+
+def test_pdf_html_mirrors_the_dashboard_and_escapes_names() -> None:
+    content = export_content({"1": ReviewState(True, "Checked", None, "tcg hr")})
+    content.results[1].employee_name = "<script>alert(1)</script>"
+
+    html = build_pdf_html(content)
+
+    assert "Week 37" in html
+    assert "Saved report" in html
+    assert "Top 5 compliance" in html and "Bottom 5 compliance" in html
+    assert "50.0%" in html
+    assert "Sorted by employee name, ascending" in html
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "1 day missed" in html
+    assert "Reviewed" in html and "Checked" in html
+
+
+def test_trend_chart_skips_weeks_without_expected_days() -> None:
+    points = [
+        TrendPoint(date(2026, 9, 1), date(2026, 9, 6), 10, 5),
+        TrendPoint(date(2026, 9, 7), date(2026, 9, 13), 0, 0),
+        TrendPoint(date(2026, 9, 14), date(2026, 9, 20), 10, 10),
+    ]
+
+    chart = trend_chart(points)
+
+    assert chart is not None
+    assert len(chart["lines"]) == 2
+    assert [point["value"] for point in chart["points"]] == ["50.0%", "—", "100.0%"]
+    assert trend_chart(points[:1]) is None
+
+
+def test_describe_filters_lists_every_active_filter() -> None:
+    assert describe_filters("Sen", Finding.SOME_MISSED, True, False, "compliance", "z_to_a") == [
+        "Search: Sen",
+        "Finding: Missed days",
+        "Needs attention only",
+        "Not reviewed only",
+        "Sorted by compliance, descending",
+    ]
+
+
+def test_punch_times_round_trip_through_json() -> None:
+    times = {
+        MONDAY: (datetime(2026, 9, 7, 9, 5), datetime(2026, 9, 7, 18, 10)),
+        TUESDAY: (None, datetime(2026, 9, 8, 17, 0)),
+    }
+
+    assert load_punch_times(dump_punch_times(times)) == times
+    assert load_punch_times(None) is None
+
+
+async def test_render_pdf_prints_a_real_document() -> None:
+    html = build_pdf_html(export_content())
+    try:
+        data = await render_pdf(html, 30)
+    except Exception as error:
+        pytest.skip(f"Chromium is not available here: {error}")
+
+    assert data.startswith(b"%PDF")
+    assert len(data) > 1000

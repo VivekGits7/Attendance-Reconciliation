@@ -3,9 +3,9 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.common.enums import Weekday
+from app.common.enums import SortOrder, Weekday
 from app.common.schemas import BaseResponse, PaginatedResponse
-from app.report.enums import DayStatus, ExportFormat, Finding
+from app.report.enums import DayStatus, ExportFormat, Finding, ReportEmployeeSortBy
 
 REPORT_ID_EXAMPLE = "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
 
@@ -439,8 +439,28 @@ class ExportRequest(BaseModel):
     needs_attention_only: bool = Field(
         default=False, description="Only employees with missed days", examples=[False]
     )
+    search: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Only employees whose name or code contains this text",
+        examples=["Sen"],
+    )
+    finding: Finding | None = Field(
+        default=None, description="Only employees with this finding", examples=["some_missed"]
+    )
+    reviewed: bool | None = Field(
+        default=None, description="Saved reports only, reviewed or not reviewed", examples=[None]
+    )
+    sort_by: ReportEmployeeSortBy = Field(
+        default=ReportEmployeeSortBy.EMPLOYEE_NAME,
+        description="Employee list sort column",
+        examples=["employee_name"],
+    )
+    sort_order: SortOrder = Field(
+        default=SortOrder.A_TO_Z, description="Employee list sort direction", examples=["a_to_z"]
+    )
     format: ExportFormat = Field(
-        default=ExportFormat.XLSX, description="File format", examples=["xlsx"]
+        default=ExportFormat.PDF, description="File format", examples=["pdf"]
     )
 
     model_config = ConfigDict(
@@ -451,7 +471,12 @@ class ExportRequest(BaseModel):
                 "report_id": None,
                 "manager_name": "Manager One",
                 "needs_attention_only": False,
-                "format": "xlsx",
+                "search": "Sen",
+                "finding": "some_missed",
+                "reviewed": None,
+                "sort_by": "employee_name",
+                "sort_order": "a_to_z",
+                "format": "pdf",
             }
         }
     )

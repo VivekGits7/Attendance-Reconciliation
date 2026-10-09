@@ -8,7 +8,7 @@ from app.common.enums import SortOrder
 from app.common.query import SqlFilter, created_order, paginate, search_pattern
 from app.database import execute_query, execute_query_one
 from app.report.enums import SavedReportSortBy
-from app.report.utils import EmployeeResult
+from app.report.utils import EmployeeResult, PunchTimes, dump_punch_times
 
 SORT_COLUMNS = {
     SavedReportSortBy.CREATED_AT: "r.created_at",
@@ -23,6 +23,7 @@ class Report:
         self.date_from = kwargs.get("date_from")
         self.date_to = kwargs.get("date_to")
         self.holidays = kwargs.get("holidays")
+        self.unmatched_codes = kwargs.get("unmatched_codes")
         self.rules_version = kwargs.get("rules_version")
         self.created_by = kwargs.get("created_by")
         self.created_by_name = kwargs.get("created_by_name")
@@ -55,19 +56,20 @@ class Report:
         date_from: date,
         date_to: date,
         holidays: list[tuple[date, str]],
+        unmatched_codes: int,
         created_by: uuid.UUID,
     ) -> "Report":
         # SQL
         query = """
-            INSERT INTO reports (label, date_from, date_to, holidays, created_by)
-            VALUES ($1, $2, $3, $4::jsonb, $5)
+            INSERT INTO reports (label, date_from, date_to, holidays, unmatched_codes, created_by)
+            VALUES ($1, $2, $3, $4::jsonb, $5, $6)
             RETURNING *
         """
         holiday_json = json.dumps(
             [{"holiday_date": day.isoformat(), "description": name} for day, name in holidays]
         )
         result = await connection.fetchrow(
-            query, label, date_from, date_to, holiday_json, created_by
+            query, label, date_from, date_to, holiday_json, unmatched_codes, created_by
         )
         return cls(**dict(result))
 
@@ -118,14 +120,15 @@ class ReportEmployee:
         connection: asyncpg.Connection,
         report_id: uuid.UUID,
         results: list[EmployeeResult],
+        times: PunchTimes,
     ) -> None:
         # SQL
         query = """
             INSERT INTO report_employees (
                 report_id, employee_code, employee_name, manager_name,
-                expected_dates, missed_dates
+                expected_dates, missed_dates, punch_times
             )
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
         """
         await connection.executemany(
             query,
@@ -137,6 +140,7 @@ class ReportEmployee:
                     result.manager_name,
                     result.expected_dates,
                     result.missed_dates,
+                    dump_punch_times(times.get(result.employee_code, {})),
                 )
                 for result in results
             ],

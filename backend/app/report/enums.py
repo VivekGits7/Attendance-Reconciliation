@@ -38,6 +38,7 @@ class SavedReportSortBy(str, Enum):
 
 
 class ExportFormat(str, Enum):
+    PDF = "pdf"
     XLSX = "xlsx"
     CSV = "csv"
 

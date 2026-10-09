@@ -1,12 +1,17 @@
 import csv
 import io
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
+from pathlib import Path
 
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
+from playwright.async_api import async_playwright
 
 from app.common.dates import iter_dates
 from app.common.enums import UNASSIGNED_MANAGER
@@ -15,6 +20,8 @@ from app.report.enums import FINDING_LABELS, DayStatus, Finding
 from app.roster import RosterSnapshot
 
 NOT_APPLICABLE = "Not applicable"
+HEADER_FONT = Font(bold=True, color="262A3D")
+HEADER_FILL = PatternFill("solid", fgColor="EEECF8")
 FORMULA_PREFIXES = ("=", "+", "-", "@")
 EMPLOYEE_HEADERS = [
     "Employee code",
@@ -39,6 +46,35 @@ MANAGER_HEADERS = [
     "Compliance %",
     "Needs attention",
 ]
+
+
+DayTimes = dict[date, tuple[datetime | None, datetime | None]]
+PunchTimes = dict[str, DayTimes]
+
+
+def dump_punch_times(times: DayTimes) -> str:
+    return json.dumps(
+        {
+            day.isoformat(): [
+                first.isoformat() if first else None,
+                last.isoformat() if last else None,
+            ]
+            for day, (first, last) in sorted(times.items())
+        }
+    )
+
+
+def load_punch_times(raw: object) -> DayTimes | None:
+    if raw is None:
+        return None
+    data = json.loads(raw) if isinstance(raw, str) else raw
+    return {
+        date.fromisoformat(day): (
+            datetime.fromisoformat(first) if first else None,
+            datetime.fromisoformat(last) if last else None,
+        )
+        for day, (first, last) in data.items()
+    }
 
 
 def percent(ratio: Fraction | None) -> float | None:
@@ -397,91 +433,492 @@ def employee_row(result: EmployeeResult, review: ReviewState | None) -> list[obj
     ]
 
 
+SORT_LABELS = {
+    "employee_name": "employee name",
+    "employee_code": "employee code",
+    "manager_name": "manager name",
+    "compliance": "compliance",
+    "missed_days": "missed days",
+}
+ORDER_LABELS = {
+    "a_to_z": "ascending",
+    "z_to_a": "descending",
+    "latest": "latest first",
+    "oldest": "oldest first",
+}
+DAY_STATUS_LABELS = {
+    DayStatus.PRESENT: "Present",
+    DayStatus.ABSENT: "Absent",
+    DayStatus.HOLIDAY: "Holiday",
+    DayStatus.NOT_SCHEDULED: "Not scheduled",
+    DayStatus.WEEKEND: "Weekend",
+    DayStatus.NOT_ON_ROSTER: "Not on roster",
+}
+WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+RANKED_HEADERS = [
+    "Position",
+    "Rank",
+    "Employee code",
+    "Employee name",
+    "Manager",
+    "Present days",
+    "Expected days",
+    "Compliance %",
+]
+TREND_HEADERS = ["Week start", "Week end", "Expected days", "Present days", "Compliance %"]
+MISSED_HEADERS = ["Employee code", "Employee name", "Manager", "Missed date"]
+DAILY_HEADERS = [
+    "Employee code",
+    "Employee name",
+    "Manager",
+    "Date",
+    "Weekday",
+    "Status",
+    "First punch",
+    "Last punch",
+    "Holiday",
+]
+
+
 @dataclass
 class ExportContent:
     title: str
+    saved: bool
     date_from: date
     date_to: date
     manager_name: str | None
+    scope_results: list[EmployeeResult]
     results: list[EmployeeResult]
     holidays: list[tuple[date, str]]
     reviews: dict[str, ReviewState] | None
+    days: dict[str, list[DayEntry]]
+    filters: list[str]
+    generated_at: datetime
+
+    @property
+    def summary(self) -> Summary:
+        return summarize(self.scope_results)
+
+    def review_for(self, result: EmployeeResult) -> ReviewState | None:
+        return self.reviews.get(result.employee_code) if self.reviews is not None else None
+
+    @property
+    def reviewed_count(self) -> int:
+        return sum(
+            1
+            for result in self.scope_results
+            if (review := self.review_for(result)) is not None and review.reviewed
+        )
+
+
+@dataclass
+class ExportSection:
+    title: str
+    headers: list[str]
+    rows: list[list[object]]
+    widths: list[int]
+
+
+def clock(value: datetime | None) -> str:
+    return value.strftime("%H:%M") if value else ""
+
+
+def describe_filters(
+    search: str | None,
+    finding: Finding | None,
+    needs_attention_only: bool,
+    reviewed: bool | None,
+    sort_by: str,
+    sort_order: str,
+) -> list[str]:
+    filters: list[str] = []
+    if search and search.strip():
+        filters.append(f"Search: {search.strip()}")
+    if finding is not None:
+        filters.append(f"Finding: {FINDING_LABELS[finding]}")
+    if needs_attention_only:
+        filters.append("Needs attention only")
+    if reviewed is not None:
+        filters.append("Reviewed only" if reviewed else "Not reviewed only")
+    filters.append(
+        f"Sorted by {SORT_LABELS.get(sort_by, sort_by)}, {ORDER_LABELS.get(sort_order, sort_order)}"
+    )
+    return filters
+
+
+def ranked_rows(items: list[RankedEmployee]) -> list[list[object]]:
+    return [
+        [
+            position,
+            item.rank,
+            safe_cell(item.result.employee_code),
+            safe_cell(item.result.employee_name),
+            safe_cell(item.result.manager_label),
+            item.result.recorded_days,
+            item.result.scheduled_days,
+            compliance_cell(item.result.compliance),
+        ]
+        for position, item in enumerate(items, start=1)
+    ]
+
+
+def export_sections(content: ExportContent) -> list[ExportSection]:
+    summary = content.summary
+    top, bottom = top_and_bottom(content.scope_results)
+    holiday_text = "; ".join(f"{day.isoformat()} {name}" for day, name in content.holidays)
+    overview: list[list[object]] = [
+        ["Report", safe_cell(content.title)],
+        ["Type", "Saved report" if content.saved else "Live attendance"],
+        ["Period", f"{content.date_from.isoformat()} to {content.date_to.isoformat()}"],
+        ["Manager", safe_cell(content.manager_name or "All managers")],
+        ["Employee list filters", safe_cell("; ".join(content.filters))],
+        ["Generated", content.generated_at.strftime("%Y-%m-%d %H:%M")],
+        ["Overall compliance %", compliance_cell(summary.compliance)],
+        ["Expected days", summary.expected_days],
+        ["Present days", summary.present_days],
+        ["Absent days", summary.absent_days],
+        ["Employees", summary.employees],
+        ["Employees listed", len(content.results)],
+        ["Needs attention", summary.needs_attention],
+        ["Absent on all expected days", summary.absent_all_days],
+        ["Not scheduled", summary.not_scheduled],
+    ]
+    if content.saved:
+        overview.append(["Reviewed", content.reviewed_count])
+    overview.append(["Holidays", safe_cell(holiday_text or "None")])
+
+    missed_rows: list[list[object]] = []
+    daily_rows: list[list[object]] = []
+    for result in content.results:
+        identity = [
+            safe_cell(result.employee_code),
+            safe_cell(result.employee_name),
+            safe_cell(result.manager_label),
+        ]
+        missed_rows.extend([*identity, day] for day in result.missed_dates)
+        for entry in content.days.get(result.employee_code, []):
+            daily_rows.append(
+                [
+                    *identity,
+                    entry.day,
+                    WEEKDAY_NAMES[entry.day.weekday()],
+                    DAY_STATUS_LABELS[entry.status],
+                    clock(entry.first_punch),
+                    clock(entry.last_punch),
+                    safe_cell(entry.holiday or ""),
+                ]
+            )
+
+    managers = sorted(
+        manager_rollup(content.scope_results),
+        key=lambda item: (item.rank is None, item.rank or 0, item.manager_name.casefold()),
+    )
+    return [
+        ExportSection("Summary", ["Item", "Value"], overview, [30, 60]),
+        ExportSection("Top 5", RANKED_HEADERS, ranked_rows(top), [10, 8, 15, 28, 28, 14, 14, 14]),
+        ExportSection(
+            "Bottom 5", RANKED_HEADERS, ranked_rows(bottom), [10, 8, 15, 28, 28, 14, 14, 14]
+        ),
+        ExportSection(
+            "Weekly trend",
+            TREND_HEADERS,
+            [
+                [
+                    point.week_start,
+                    point.week_end,
+                    point.expected_days,
+                    point.present_days,
+                    compliance_cell(point.compliance),
+                ]
+                for point in weekly_trend(content.scope_results, content.date_from, content.date_to)
+            ],
+            [14, 14, 15, 14, 14],
+        ),
+        ExportSection(
+            "Employees",
+            EMPLOYEE_HEADERS,
+            [employee_row(result, content.review_for(result)) for result in content.results],
+            [15, 28, 28, 15, 15, 13, 14, 26, 40, 10, 40],
+        ),
+        ExportSection("Missed dates", MISSED_HEADERS, missed_rows, [15, 28, 28, 14]),
+        ExportSection(
+            "Daily attendance", DAILY_HEADERS, daily_rows, [15, 28, 28, 12, 12, 15, 12, 12, 24]
+        ),
+        ExportSection(
+            "Managers",
+            MANAGER_HEADERS,
+            [
+                [
+                    stat.rank if stat.rank is not None else NOT_APPLICABLE,
+                    safe_cell(stat.manager_name),
+                    stat.employees,
+                    stat.expected_days,
+                    stat.present_days,
+                    stat.absent_days,
+                    compliance_cell(stat.compliance),
+                    stat.needs_attention,
+                ]
+                for stat in managers
+            ],
+            [8, 28, 12, 15, 14, 13, 14, 16],
+        ),
+    ]
 
 
 def build_csv(content: ExportContent) -> bytes:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(EMPLOYEE_HEADERS)
-    for result in content.results:
-        review = content.reviews.get(result.employee_code) if content.reviews is not None else None
-        writer.writerow(employee_row(result, review))
+    for index, section in enumerate(export_sections(content)):
+        if index:
+            writer.writerow([])
+        writer.writerow([section.title])
+        writer.writerow(section.headers)
+        writer.writerows(section.rows)
     return buffer.getvalue().encode("utf-8-sig")
 
 
 def build_workbook(content: ExportContent) -> bytes:
-    summary = summarize(content.results)
     workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = "Summary"
-    holiday_text = "; ".join(f"{day.isoformat()} {name}" for day, name in content.holidays)
-    rows: list[tuple[str, object]] = [
-        ("Report", safe_cell(content.title)),
-        ("Period", f"{content.date_from.isoformat()} to {content.date_to.isoformat()}"),
-        ("Manager", safe_cell(content.manager_name or "All managers")),
-        ("Overall compliance %", compliance_cell(summary.compliance)),
-        ("Expected days", summary.expected_days),
-        ("Present days", summary.present_days),
-        ("Absent days", summary.absent_days),
-        ("Employees", summary.employees),
-        ("Needs attention", summary.needs_attention),
-        ("Absent on all expected days", summary.absent_all_days),
-        ("Not scheduled", summary.not_scheduled),
-        ("Holidays", safe_cell(holiday_text or "None")),
-    ]
-    for label, value in rows:
-        sheet.append([label, value])
-    for cell in sheet["A"]:
-        cell.font = Font(bold=True)
-
-    employees = workbook.create_sheet("Employees")
-    employees.append(EMPLOYEE_HEADERS)
-    missed = workbook.create_sheet("Missed dates")
-    missed.append(["Employee code", "Employee name", "Manager", "Missed date"])
-    for result in content.results:
-        review = content.reviews.get(result.employee_code) if content.reviews is not None else None
-        employees.append(employee_row(result, review))
-        for day in result.missed_dates:
-            missed.append(
-                [
-                    safe_cell(result.employee_code),
-                    safe_cell(result.employee_name),
-                    safe_cell(result.manager_label),
-                    day,
-                ]
-            )
-
-    managers = workbook.create_sheet("Managers")
-    managers.append(MANAGER_HEADERS)
-    for stat in sorted(
-        manager_rollup(content.results),
-        key=lambda item: (item.rank is None, item.rank or 0, item.manager_name.casefold()),
-    ):
-        managers.append(
-            [
-                stat.rank if stat.rank is not None else NOT_APPLICABLE,
-                safe_cell(stat.manager_name),
-                stat.employees,
-                stat.expected_days,
-                stat.present_days,
-                stat.absent_days,
-                compliance_cell(stat.compliance),
-                stat.needs_attention,
-            ]
-        )
-    for worksheet in (employees, missed, managers):
-        for cell in worksheet[1]:
-            cell.font = Font(bold=True)
-
+    workbook.remove(workbook.active)
+    for section in export_sections(content):
+        sheet = workbook.create_sheet(section.title)
+        sheet.append(section.headers)
+        for row in section.rows:
+            sheet.append(row)
+        for cell in sheet[1]:
+            cell.font = HEADER_FONT
+            cell.fill = HEADER_FILL
+        sheet.freeze_panes = "A2"
+        for position, width in enumerate(section.widths, start=1):
+            sheet.column_dimensions[get_column_letter(position)].width = width
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+TEMPLATES = Environment(
+    loader=FileSystemLoader(Path(__file__).parent / "templates"),
+    autoescape=select_autoescape(["html"]),
+)
+FINDING_TONES = {
+    Finding.ALL_RECORDED: "good",
+    Finding.NOT_SCHEDULED: "neutral",
+    Finding.SOME_MISSED: "warning",
+    Finding.ABSENT_ALL_DAYS: "warning",
+}
+CHART_WIDTH, CHART_HEIGHT = 1000, 190
+CHART_LEFT, CHART_RIGHT, CHART_TOP, CHART_BOTTOM = 44, 960, 22, 160
+
+
+def percent_text(value: float | None) -> str:
+    return "—" if value is None else f"{value:.1f}%"
+
+
+def short_date(value: date) -> str:
+    return f"{value.day} {value.strftime('%b')} {value.year}"
+
+
+def finding_text(result: EmployeeResult) -> str:
+    if result.finding in (Finding.SOME_MISSED, Finding.ABSENT_ALL_DAYS):
+        return f"{result.missed_days} {'day' if result.missed_days == 1 else 'days'} missed"
+    return FINDING_LABELS[result.finding]
+
+
+def week_label(point: TrendPoint) -> str:
+    if point.week_start.month == point.week_end.month:
+        return f"{point.week_start.day}–{point.week_end.day} {point.week_end.strftime('%b')}"
+    return (
+        f"{point.week_start.day} {point.week_start.strftime('%b')} – "
+        f"{point.week_end.day} {point.week_end.strftime('%b')}"
+    )
+
+
+def trend_chart(points: list[TrendPoint]) -> dict[str, object] | None:
+    if len(points) < 2:
+        return None
+    span = CHART_RIGHT - CHART_LEFT
+    step = span / (len(points) - 1)
+
+    def y_of(value: float) -> float:
+        return round(CHART_BOTTOM - (value / 100) * (CHART_BOTTOM - CHART_TOP), 1)
+
+    plotted: list[dict[str, object]] = []
+    segments: list[list[tuple[float, float]]] = [[]]
+    for index, point in enumerate(points):
+        x = round(CHART_LEFT + index * step, 1)
+        y = None if point.compliance is None else y_of(point.compliance)
+        if y is None:
+            segments.append([])
+        else:
+            segments[-1].append((x, y))
+        plotted.append(
+            {
+                "x": x,
+                "y": y,
+                "value": percent_text(point.compliance),
+                "label": week_label(point),
+                "anchor": "start"
+                if index == 0
+                else "end"
+                if index == len(points) - 1
+                else "middle",
+            }
+        )
+    lines, areas = [], []
+    for segment in (item for item in segments if item):
+        path = " ".join(
+            f"{'M' if order == 0 else 'L'}{x},{y}" for order, (x, y) in enumerate(segment)
+        )
+        lines.append(path)
+        areas.append(f"{path} L{segment[-1][0]},{CHART_BOTTOM} L{segment[0][0]},{CHART_BOTTOM} Z")
+    return {
+        "width": CHART_WIDTH,
+        "height": CHART_HEIGHT,
+        "left": CHART_LEFT,
+        "right": CHART_RIGHT,
+        "ticks": [{"y": y_of(tick), "label": f"{tick}%"} for tick in (0, 25, 50, 75, 100)],
+        "lines": lines,
+        "areas": areas,
+        "points": plotted,
+    }
+
+
+def ranking_items(items: list[RankedEmployee]) -> list[dict[str, object]]:
+    return [
+        {
+            "name": item.result.employee_name,
+            "code": item.result.employee_code,
+            "present": item.result.recorded_days,
+            "expected": item.result.scheduled_days,
+            "compliance": percent_text(item.result.compliance),
+        }
+        for item in items
+    ]
+
+
+def build_pdf_html(content: ExportContent) -> str:
+    summary = content.summary
+    top, bottom = top_and_bottom(content.scope_results)
+    expected = summary.expected_days
+    managers = sorted(
+        manager_rollup(content.scope_results),
+        key=lambda item: (item.rank is None, item.rank or 0, item.manager_name.casefold()),
+    )
+    employees = []
+    for result in content.results:
+        review = content.review_for(result)
+        employees.append(
+            {
+                "name": result.employee_name,
+                "code": result.employee_code,
+                "manager": result.manager_label,
+                "expected": result.scheduled_days,
+                "present": result.recorded_days,
+                "compliance": percent_text(result.compliance),
+                "complete": result.compliance == 100,
+                "meter": result.compliance,
+                "finding": finding_text(result),
+                "tone": FINDING_TONES[result.finding],
+                "reviewed": bool(review and review.reviewed),
+                "note": review.note if review else "",
+            }
+        )
+    return TEMPLATES.get_template("report.html").render(
+        title=content.title,
+        saved=content.saved,
+        state_text="Saved report" if content.saved else "Live attendance",
+        period_text=f"{short_date(content.date_from)} to {short_date(content.date_to)}",
+        generated_text=content.generated_at.strftime("%d %b %Y, %H:%M"),
+        manager_text=content.manager_name or "All reporting managers",
+        employees_total=summary.employees,
+        filters=content.filters,
+        holidays="; ".join(f"{short_date(day)} {name}" for day, name in content.holidays),
+        metrics=[
+            {
+                "label": "Overall compliance",
+                "value": percent_text(summary.compliance),
+                "hint": "Recorded vs. expected office days",
+                "icon": "gauge",
+                "tone": "purple",
+            },
+            {
+                "label": "Expected days",
+                "value": f"{summary.expected_days:,}",
+                "hint": "Based on the team’s schedules",
+                "icon": "calendar",
+                "tone": "neutral",
+            },
+            {
+                "label": "Present days",
+                "value": f"{summary.present_days:,}",
+                "hint": "Confirmed by access-card records",
+                "icon": "user-check",
+                "tone": "green",
+            },
+            {
+                "label": "Absent days",
+                "value": f"{summary.absent_days:,}",
+                "hint": "Expected days without a record",
+                "icon": "user-x",
+                "tone": "amber",
+            },
+        ],
+        compliance_text=percent_text(summary.compliance),
+        present_days=f"{summary.present_days:,}",
+        absent_days=f"{summary.absent_days:,}",
+        present_share=round(summary.present_days / expected * 100, 2) if expected else 0,
+        rankings=[
+            {
+                "title": "Top 5 compliance",
+                "tone": "top",
+                "icon": "trophy",
+                "people": ranking_items(top),
+            },
+            {
+                "title": "Bottom 5 compliance",
+                "tone": "bottom",
+                "icon": "alert",
+                "people": ranking_items(bottom),
+            },
+        ],
+        trend=trend_chart(weekly_trend(content.scope_results, content.date_from, content.date_to)),
+        employees=employees,
+        managers=[
+            {
+                "rank": stat.rank if stat.rank is not None else "—",
+                "name": stat.manager_name,
+                "employees": stat.employees,
+                "expected": stat.expected_days,
+                "present": stat.present_days,
+                "absent": stat.absent_days,
+                "compliance": percent_text(stat.compliance),
+                "attention": stat.needs_attention,
+            }
+            for stat in managers
+        ],
+    )
+
+
+PDF_FOOTER = (
+    '<div style="width:100%;padding:0 12mm;font-family:Arial,sans-serif;font-size:8px;'
+    'color:#667085;display:flex;justify-content:space-between">'
+    "<span>TCG Digital · Attendance report</span>"
+    '<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>'
+)
+
+
+async def render_pdf(html: str, timeout_seconds: int) -> bytes:
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch()
+        try:
+            page = await browser.new_page()
+            await page.set_content(html, wait_until="load", timeout=timeout_seconds * 1000)
+            return await page.pdf(
+                prefer_css_page_size=True,
+                print_background=True,
+                display_header_footer=True,
+                header_template="<span></span>",
+                footer_template=PDF_FOOTER,
+            )
+        finally:
+            await browser.close()

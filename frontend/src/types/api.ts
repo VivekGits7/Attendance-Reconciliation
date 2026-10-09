@@ -517,14 +517,22 @@ export interface paths {
     put?: never;
     /**
      * Export a report
-     * @description Build an Excel or CSV report and send it straight back as a file download.
+     * @description Build a PDF, Excel or CSV report and send it straight back as a file download.
      *
      *     - **date_from**, **date_to**: optional live period, both or neither
      *     - **report_id**: optional saved report, overrides the dates
      *     - **manager_name**: optional, one manager's span of control
      *     - **needs_attention_only**: optional, defaults to false
-     *     - **format**: xlsx or csv, defaults to xlsx
-     *     - xlsx has Summary, Employees, Missed dates and Managers sheets, csv has Employees only
+     *     - **search**: optional, employee name or code contains this text
+     *     - **finding**: optional, one of all_recorded, some_missed, absent_all_days, not_scheduled
+     *     - **reviewed**: optional, saved reports only, true or false
+     *     - **sort_by**: optional, employee_name, employee_code, manager_name, compliance, missed_days
+     *     - **sort_order**: optional, one of a_to_z, z_to_a, latest, oldest, defaults to a_to_z
+     *     - **format**: pdf, xlsx or csv, defaults to pdf
+     *     - summary, top and bottom 5, weekly trend and managers follow the dates and manager
+     *     - employee lists follow every filter above, in the chosen sort order
+     *     - pdf mirrors the dashboard look, xlsx has one sheet per section, csv stacks the same sections
+     *     - returns 503 when the PDF printer is unavailable
      *     - the file name comes back in the Content-Disposition header
      */
     post: operations["post_export_api_reports_export_post"];
@@ -1324,15 +1332,19 @@ export interface components {
      * ExportFormat
      * @enum {string}
      */
-    ExportFormat: "xlsx" | "csv";
+    ExportFormat: "pdf" | "xlsx" | "csv";
     /**
      * ExportRequest
      * @example {
      *       "date_from": "2026-09-01",
      *       "date_to": "2026-09-07",
-     *       "format": "xlsx",
+     *       "finding": "some_missed",
+     *       "format": "pdf",
      *       "manager_name": "Manager One",
-     *       "needs_attention_only": false
+     *       "needs_attention_only": false,
+     *       "search": "Sen",
+     *       "sort_by": "employee_name",
+     *       "sort_order": "a_to_z"
      *     }
      */
     ExportRequest: {
@@ -1368,9 +1380,38 @@ export interface components {
        */
       needs_attention_only: boolean;
       /**
+       * Search
+       * @description Only employees whose name or code contains this text
+       * @example Sen
+       */
+      search?: string | null;
+      /**
+       * @description Only employees with this finding
+       * @example some_missed
+       */
+      finding?: components["schemas"]["Finding"] | null;
+      /**
+       * Reviewed
+       * @description Saved reports only, reviewed or not reviewed
+       * @example null
+       */
+      reviewed?: boolean | null;
+      /**
+       * @description Employee list sort column
+       * @default employee_name
+       * @example employee_name
+       */
+      sort_by: components["schemas"]["ReportEmployeeSortBy"];
+      /**
+       * @description Employee list sort direction
+       * @default a_to_z
+       * @example a_to_z
+       */
+      sort_order: components["schemas"]["SortOrder"];
+      /**
        * @description File format
-       * @default xlsx
-       * @example xlsx
+       * @default pdf
+       * @example pdf
        */
       format: components["schemas"]["ExportFormat"];
     };
@@ -5686,6 +5727,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          "application/pdf": string;
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
           "text/csv": string;
         };
@@ -5742,6 +5784,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+      /** @description PDF printer unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ServiceUnavailableResponse"];
         };
       };
     };

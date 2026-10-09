@@ -40,6 +40,9 @@ class Settings(BaseSettings):
         default="Asia/Kolkata", description="Timezone used for the default reporting week"
     )
     MAX_REPORT_DAYS: int = Field(default=366, ge=1, description="Longest report period in days")
+    PDF_RENDER_TIMEOUT_SECONDS: int = Field(
+        default=60, ge=5, le=300, description="Longest time allowed to print one PDF report"
+    )
     MAX_IMPORT_ROWS: int = Field(
         default=20000, ge=1, description="Most data rows allowed in a roster or punch file"
     )

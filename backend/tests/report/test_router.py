@@ -1,9 +1,9 @@
-import csv
 import io
 from datetime import date
 
 import asyncpg
 import httpx
+import pytest
 from openpyxl import load_workbook
 
 from app.common.dates import last_complete_week, local_today
@@ -13,6 +13,7 @@ from tests.factories import (
     ROSTER_HEADERS,
     TUESDAY,
     XLSX_TYPE,
+    csv_sections,
     import_punches,
     punch_row,
     save_roster,
@@ -355,8 +356,51 @@ class TestSavedReports:
         assert frozen.json()["data"]["period"]["label"] == "2026-09-07 to 2026-09-13"
         tuesday = frozen_days.json()["data"]["days"][1]
         assert tuesday["status"] == "absent"
-        assert tuesday["first_punch"] == "2026-09-08T09:00:00"
+        assert tuesday["first_punch"] is None
+        assert tuesday["last_punch"] is None
         assert await db_conn.fetchval("SELECT count(*) FROM report_employees") == 5
+
+    async def test_saved_report_freezes_unmatched_card_codes(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+        report_id = (await save_report(client, auth_headers)).json()["data"]["report_id"]
+        await import_punches(
+            client,
+            auth_headers,
+            rows=[punch_row(80000, TUESDAY, name="Visitor")],
+            file_name="visitor.xlsx",
+        )
+
+        live = await get(client, "/api/reports/dashboard", auth_headers, **week_params())
+        frozen = await get(client, "/api/reports/dashboard", auth_headers, report_id=report_id)
+
+        assert live.json()["data"]["notes"]["unmatched_codes"] == 2
+        assert frozen.json()["data"]["notes"]["unmatched_codes"] == 1
+
+    async def test_older_saved_reports_fall_back_to_live_punch_times(
+        self,
+        client: httpx.AsyncClient,
+        auth_headers: dict,
+        db_conn: asyncpg.Connection,
+    ) -> None:
+        await seed_week(client, auth_headers)
+        report_id = (await save_report(client, auth_headers)).json()["data"]["report_id"]
+        await db_conn.execute("UPDATE report_employees SET punch_times = NULL")
+        await db_conn.execute("UPDATE reports SET unmatched_codes = NULL")
+        await import_punches(
+            client, auth_headers, rows=[punch_row(10003, TUESDAY)], file_name="late.xlsx"
+        )
+
+        days = await get(
+            client, "/api/reports/employees/10003/days", auth_headers, report_id=report_id
+        )
+        dashboard = await get(client, "/api/reports/dashboard", auth_headers, report_id=report_id)
+
+        tuesday = days.json()["data"]["days"][1]
+        assert tuesday["status"] == "absent"
+        assert tuesday["first_punch"] == "2026-09-08T09:00:00"
+        assert dashboard.json()["data"]["notes"]["unmatched_codes"] == 1
 
     async def test_custom_label_and_list(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -469,7 +513,7 @@ class TestExport:
         await seed_week(client, auth_headers)
 
         response = await client.post(
-            "/api/reports/export", json=week_params(), headers=auth_headers
+            "/api/reports/export", json=week_params(format="xlsx"), headers=auth_headers
         )
 
         assert response.status_code == 200
@@ -479,7 +523,18 @@ class TestExport:
         )
         assert response.headers["cache-control"] == "no-store"
         workbook = load_workbook(io.BytesIO(response.content))
-        assert workbook.sheetnames == ["Summary", "Employees", "Missed dates", "Managers"]
+        assert workbook.sheetnames == [
+            "Summary",
+            "Top 5",
+            "Bottom 5",
+            "Weekly trend",
+            "Employees",
+            "Missed dates",
+            "Daily attendance",
+            "Managers",
+        ]
+        daily = list(workbook["Daily attendance"].iter_rows(values_only=True))
+        assert len(daily) == 1 + 5 * 7
         assert (
             await db_conn.fetchval(
                 "SELECT count(*) FROM audit_events WHERE action = 'report_exported'"
@@ -487,7 +542,7 @@ class TestExport:
             == 1
         )
 
-    async def test_csv_export_downloads_employee_rows(
+    async def test_csv_export_stacks_every_section(
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         await seed_week(client, auth_headers)
@@ -501,9 +556,11 @@ class TestExport:
         assert response.headers["content-disposition"] == (
             'attachment; filename="attendance_2026-09-07_2026-09-13.csv"'
         )
-        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
-        assert rows[0] == EMPLOYEE_HEADERS
-        assert len(rows) == 6
+        sections = csv_sections(response.content)
+        assert sections["Employees"][0] == EMPLOYEE_HEADERS
+        assert len(sections["Employees"]) == 6
+        assert len(sections["Daily attendance"]) == 1 + 5 * 7
+        assert sections["Top 5"][1][2] == "10002"
 
     async def test_manager_csv_export_for_attention_only(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -518,8 +575,91 @@ class TestExport:
 
         name = "attendance_2026-09-07_2026-09-13_manager-one_needs-attention.csv"
         assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
-        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
-        assert [row[0] for row in rows[1:]] == ["10001"]
+        sections = csv_sections(response.content)
+        assert [row[0] for row in sections["Employees"][1:]] == ["10001"]
+        summary = {row[0]: row[1] for row in sections["Summary"][1:]}
+        assert summary["Employees"] == "2"
+        assert summary["Employees listed"] == "1"
+
+    async def test_export_follows_the_table_filters(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        searched = await client.post(
+            "/api/reports/export",
+            json=week_params(format="csv", search="two"),
+            headers=auth_headers,
+        )
+        ordered = await client.post(
+            "/api/reports/export",
+            json=week_params(format="csv", sort_by="employee_code", sort_order="z_to_a"),
+            headers=auth_headers,
+        )
+        by_finding = await client.post(
+            "/api/reports/export",
+            json=week_params(format="csv", finding="not_scheduled"),
+            headers=auth_headers,
+        )
+
+        searched_rows = csv_sections(searched.content)["Employees"][1:]
+        assert [row[0] for row in searched_rows] == ["10002"]
+        assert {row[0] for row in csv_sections(searched.content)["Daily attendance"][1:]} == {
+            "10002"
+        }
+        assert [row[0] for row in csv_sections(ordered.content)["Employees"][1:]] == [
+            "10005",
+            "10004",
+            "10003",
+            "10002",
+            "10001",
+        ]
+        assert [row[0] for row in csv_sections(by_finding.content)["Employees"][1:]] == ["10004"]
+
+    async def test_pdf_is_the_default_format(
+        self, client: httpx.AsyncClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await seed_week(client, auth_headers)
+        printed: list[str] = []
+
+        async def fake_render(html: str, timeout_seconds: int) -> bytes:
+            printed.append(html)
+            return b"%PDF-1.7 fake"
+
+        monkeypatch.setattr("app.report.service.render_pdf", fake_render)
+
+        response = await client.post(
+            "/api/reports/export",
+            json=week_params(search="one"),
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/pdf"
+        assert response.headers["content-disposition"] == (
+            'attachment; filename="attendance_2026-09-07_2026-09-13.pdf"'
+        )
+        assert response.content == b"%PDF-1.7 fake"
+        assert '<td class="name"><strong>Employee One</strong>' in printed[0]
+        assert '<td class="name"><strong>Employee Two</strong>' not in printed[0]
+        assert "Search: one" in printed[0]
+
+    async def test_pdf_printer_failure_returns_503(
+        self, client: httpx.AsyncClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        async def broken_render(html: str, timeout_seconds: int) -> bytes:
+            raise RuntimeError("chromium missing")
+
+        monkeypatch.setattr("app.report.service.render_pdf", broken_render)
+
+        response = await client.post(
+            "/api/reports/export", json=week_params(format="pdf"), headers=auth_headers
+        )
+
+        assert response.status_code == 503
+        assert "chromium" not in response.text
 
     async def test_saved_report_export_includes_reviews(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -537,11 +677,16 @@ class TestExport:
             json={"report_id": report_id, "format": "csv"},
             headers=auth_headers,
         )
+        reviewed_only = await client.post(
+            "/api/reports/export",
+            json={"report_id": report_id, "format": "csv", "reviewed": True},
+            headers=auth_headers,
+        )
 
-        csv_text = response.content.decode("utf-8-sig")
-        rows = {row[0]: row for row in csv.reader(io.StringIO(csv_text))}
+        rows = {row[0]: row for row in csv_sections(response.content)["Employees"][1:]}
         assert rows["10003"][9:] == ["Yes", "Checked"]
         assert rows["10001"][9] == "No"
+        assert [row[0] for row in csv_sections(reviewed_only.content)["Employees"][1:]] == ["10003"]
 
     async def test_export_without_roster_returns_400(
         self, client: httpx.AsyncClient, auth_headers: dict

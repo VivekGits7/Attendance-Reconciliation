@@ -106,6 +106,7 @@ async def test_export_is_documented_as_a_file_download(client: httpx.AsyncClient
 
     content = export["responses"]["200"]["content"]
     assert set(content) == {
+        "application/pdf",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "text/csv",
     }

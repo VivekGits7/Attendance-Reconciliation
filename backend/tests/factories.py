@@ -163,3 +163,18 @@ def week_params(**extra: object) -> dict[str, object]:
 
 CSV_TYPE = CSV_CONTENT_TYPE
 XLSX_TYPE = XLSX_CONTENT_TYPE
+
+
+def csv_sections(data: bytes) -> dict[str, list[list[str]]]:
+    sections: dict[str, list[list[str]]] = {}
+    current: list[list[str]] = []
+    starts_section = True
+    for row in csv.reader(io.StringIO(data.decode("utf-8-sig"))):
+        if not row:
+            starts_section = True
+        elif starts_section:
+            current = sections.setdefault(row[0], [])
+            starts_section = False
+        else:
+            current.append(row)
+    return sections

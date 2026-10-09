@@ -1,23 +1,30 @@
+import asyncio
 import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from fractions import Fraction
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.auth import User
 from app.common.audit import record_event
 from app.common.dates import last_complete_week, local_today
 from app.common.enums import WEEKDAYS, AuditAction, AuditEntity, SortOrder
 from app.common.query import is_descending
-from app.common.spreadsheet import CSV_CONTENT_TYPE, XLSX_CONTENT_TYPE, build_template
+from app.common.spreadsheet import (
+    CSV_CONTENT_TYPE,
+    PDF_CONTENT_TYPE,
+    XLSX_CONTENT_TYPE,
+    build_template,
+)
 from app.config import settings
 from app.database import transaction
-from app.error import BadRequestException, NotFoundException
+from app.error import BadRequestException, NotFoundException, ServiceUnavailableException
 from app.holiday import holidays_between
 from app.logger import get_logger
-from app.punch import PUNCH_TEMPLATE, punch_days_between, punch_times_for
+from app.punch import PUNCH_TEMPLATE, punch_times_between
 from app.report.enums import (
     ExportFormat,
     Finding,
@@ -48,18 +55,24 @@ from app.report.schemas import (
     TrendPointData,
 )
 from app.report.utils import (
+    DayEntry,
     EmployeeResult,
     ExportContent,
     ManagerStat,
+    PunchTimes,
     RankedEmployee,
     ReviewState,
     build_csv,
+    build_pdf_html,
     build_workbook,
+    describe_filters,
     filter_by_manager,
     live_days,
+    load_punch_times,
     manager_rollup,
     percent,
     reconcile,
+    render_pdf,
     saved_days,
     summarize,
     top_and_bottom,
@@ -80,7 +93,12 @@ class ReportContext:
     holidays: list[tuple[date, str]]
     reviews: dict[str, ReviewState] | None
     versions: list[RosterSnapshot] | None
-    punch_days: set[tuple[str, date]]
+    times: PunchTimes
+    unmatched_codes: int
+
+    @property
+    def punch_codes(self) -> set[str]:
+        return {code for code, days in self.times.items() if days}
 
 
 def user_uuid(user: User) -> uuid.UUID:
@@ -99,6 +117,11 @@ def resolve_period(date_from: date | None, date_to: date | None) -> tuple[date, 
     return date_from, date_to
 
 
+def count_unmatched(times: PunchTimes, results: list[EmployeeResult]) -> int:
+    roster_codes = {result.employee_code for result in results}
+    return sum(1 for code, days in times.items() if days and code not in roster_codes)
+
+
 async def load_context(
     date_from: date | None, date_to: date | None, report_id: uuid.UUID | None
 ) -> ReportContext:
@@ -109,21 +132,33 @@ async def load_context(
         rows = await ReportEmployee.for_report(report_id)
         report_from: date = report.date_from  # type: ignore[assignment]
         report_to: date = report.date_to  # type: ignore[assignment]
+        results = [
+            EmployeeResult(
+                employee_code=row["employee_code"],
+                employee_name=row["employee_name"],
+                manager_name=row["manager_name"],
+                expected_dates=list(row["expected_dates"]),
+                missed_dates=list(row["missed_dates"]),
+            )
+            for row in rows
+        ]
+        stored = {row["employee_code"]: load_punch_times(row["punch_times"]) for row in rows}
+        # Reports saved before punch times were frozen fall back to the live punches.
+        if any(value is None for value in stored.values()) or report.unmatched_codes is None:
+            times = await punch_times_between(report_from, report_to)
+        else:
+            times = {code: value for code, value in stored.items() if value}
+        unmatched = (
+            int(report.unmatched_codes)  # type: ignore[call-overload]
+            if report.unmatched_codes is not None
+            else count_unmatched(times, results)
+        )
         return ReportContext(
             date_from=report_from,
             date_to=report_to,
             report_id=report_id,
             label=str(report.label),
-            results=[
-                EmployeeResult(
-                    employee_code=row["employee_code"],
-                    employee_name=row["employee_name"],
-                    manager_name=row["manager_name"],
-                    expected_dates=list(row["expected_dates"]),
-                    missed_dates=list(row["missed_dates"]),
-                )
-                for row in rows
-            ],
+            results=results,
             holidays=report.holiday_list,
             reviews={
                 row["employee_code"]: ReviewState(
@@ -135,12 +170,14 @@ async def load_context(
                 for row in rows
             },
             versions=None,
-            punch_days=await punch_days_between(report_from, report_to),
+            times=times,
+            unmatched_codes=unmatched,
         )
     start, end = resolve_period(date_from, date_to)
     versions = await roster_history(start, end)
     holidays = await holidays_between(start, end)
-    punch_days = await punch_days_between(start, end)
+    times = await punch_times_between(start, end)
+    punch_days = {(code, day) for code, days in times.items() for day in days}
     results = reconcile(start, end, versions, punch_days, {day for day, _ in holidays})
     return ReportContext(
         date_from=start,
@@ -151,7 +188,8 @@ async def load_context(
         holidays=holidays,
         reviews=None,
         versions=versions,
-        punch_days=punch_days,
+        times=times,
+        unmatched_codes=count_unmatched(times, results),
     )
 
 
@@ -187,8 +225,7 @@ async def dashboard(
     results = filter_by_manager(context.results, manager_name)
     summary = summarize(results)
     top, bottom = top_and_bottom(results)
-    punch_codes = {code for code, _ in context.punch_days}
-    report_codes = {result.employee_code for result in context.results}
+    punch_codes = context.punch_codes
     return DashboardData(
         period=ReportPeriodData(
             date_from=context.date_from,
@@ -225,7 +262,7 @@ async def dashboard(
                 HolidayNoteData(holiday_date=day, description=name)
                 for day, name in context.holidays
             ],
-            unmatched_codes=len(punch_codes - report_codes),
+            unmatched_codes=context.unmatched_codes,
             roster_without_punches=sum(
                 1 for result in results if result.employee_code not in punch_codes
             ),
@@ -260,10 +297,8 @@ def review_data(review: ReviewState | None) -> ReviewData | None:
     return ReviewData(reviewed=review.reviewed, note=review.note, reviewed_at=review.reviewed_at)
 
 
-async def employee_rows(
-    date_from: date | None,
-    date_to: date | None,
-    report_id: uuid.UUID | None,
+def select_employees(
+    context: ReportContext,
     manager_name: str | None,
     search: str | None,
     finding: Finding | None,
@@ -271,10 +306,7 @@ async def employee_rows(
     reviewed: bool | None,
     sort_by: ReportEmployeeSortBy,
     sort_order: SortOrder,
-    limit: int,
-    offset: int,
-) -> tuple[list[ReportEmployeeItem], int]:
-    context = await load_context(date_from, date_to, report_id)
+) -> list[EmployeeResult]:
     if reviewed is not None and context.reviews is None:
         raise BadRequestException("The reviewed filter works on saved reports only")
     results = filter_by_manager(context.results, manager_name)
@@ -298,11 +330,47 @@ async def employee_rows(
             if (review := reviews.get(result.employee_code)) is not None
             and review.reviewed == reviewed
         ]
-    ordered = sort_rows(
+    return sort_rows(
         sorted(results, key=lambda result: result.employee_code),
         EMPLOYEE_SORT_KEYS[sort_by],
         sort_order,
     )
+
+
+def day_entries(context: ReportContext, result: EmployeeResult) -> list[DayEntry]:
+    holidays = dict(context.holidays)
+    times = context.times.get(result.employee_code, {})
+    if context.versions is not None:
+        return live_days(
+            result.employee_code,
+            context.date_from,
+            context.date_to,
+            context.versions,
+            holidays,
+            times,
+        )
+    return saved_days(context.date_from, context.date_to, result, holidays, times)
+
+
+async def employee_rows(
+    date_from: date | None,
+    date_to: date | None,
+    report_id: uuid.UUID | None,
+    manager_name: str | None,
+    search: str | None,
+    finding: Finding | None,
+    needs_attention: bool | None,
+    reviewed: bool | None,
+    sort_by: ReportEmployeeSortBy,
+    sort_order: SortOrder,
+    limit: int,
+    offset: int,
+) -> tuple[list[ReportEmployeeItem], int]:
+    context = await load_context(date_from, date_to, report_id)
+    ordered = select_employees(
+        context, manager_name, search, finding, needs_attention, reviewed, sort_by, sort_order
+    )
+    reviews = context.reviews
     page = ordered[offset : offset + limit]
     items = [
         ReportEmployeeItem(
@@ -337,13 +405,7 @@ async def employee_days(
             if report_id
             else "This employee is not on the roster in that period"
         )
-    times = await punch_times_for(code, context.date_from, context.date_to)
-    holidays = dict(context.holidays)
-    entries = (
-        live_days(code, context.date_from, context.date_to, context.versions, holidays, times)
-        if context.versions is not None
-        else saved_days(context.date_from, context.date_to, result, holidays, times)
-    )
+    entries = day_entries(context, result)
     return EmployeeDaysData(
         employee_code=result.employee_code,
         employee_name=result.employee_name,
@@ -407,11 +469,14 @@ async def save_report(user: User, request: SaveReportRequest) -> SavedReportData
     label = request.label or f"{start.isoformat()} to {end.isoformat()}"
     actor = user_uuid(user)
     async with transaction() as connection:
-        report = await Report.create(connection, label, start, end, context.holidays, actor)
+        report = await Report.create(
+            connection, label, start, end, context.holidays, context.unmatched_codes, actor
+        )
         await ReportEmployee.bulk_create(
             connection,
             report.report_id,  # type: ignore[arg-type]
             context.results,
+            context.times,
         )
         await record_event(
             AuditAction.REPORT_SAVED,
@@ -535,20 +600,51 @@ def import_template(source: ImportSource) -> ExportFile:
 
 async def export_report(user: User, request: ExportRequest) -> ExportFile:
     context = await load_context(request.date_from, request.date_to, request.report_id)
-    results = filter_by_manager(context.results, request.manager_name)
-    if request.needs_attention_only:
-        results = [result for result in results if result.needs_attention]
     manager = request.manager_name.strip() if request.manager_name else None
+    listed = select_employees(
+        context,
+        manager,
+        request.search,
+        request.finding,
+        True if request.needs_attention_only else None,
+        request.reviewed,
+        request.sort_by,
+        request.sort_order,
+    )
     content = ExportContent(
-        title=context.label or "Live report",
+        title=context.label or "Live attendance report",
+        saved=context.report_id is not None,
         date_from=context.date_from,
         date_to=context.date_to,
         manager_name=manager,
-        results=results,
+        scope_results=filter_by_manager(context.results, manager),
+        results=listed,
         holidays=context.holidays,
         reviews=context.reviews,
+        days={result.employee_code: day_entries(context, result) for result in listed},
+        filters=describe_filters(
+            request.search,
+            request.finding,
+            request.needs_attention_only,
+            request.reviewed,
+            request.sort_by.value,
+            request.sort_order.value,
+        ),
+        generated_at=datetime.now(ZoneInfo(settings.REPORT_TIMEZONE)),
     )
-    if request.format == ExportFormat.XLSX:
+    if request.format == ExportFormat.PDF:
+        try:
+            data = await asyncio.wait_for(
+                render_pdf(build_pdf_html(content), settings.PDF_RENDER_TIMEOUT_SECONDS),
+                timeout=settings.PDF_RENDER_TIMEOUT_SECONDS,
+            )
+        except Exception as error:
+            logger.error("PDF render failed: %s", error)
+            raise ServiceUnavailableException(
+                "The PDF could not be created right now. Try again or export Excel instead"
+            ) from error
+        content_type = PDF_CONTENT_TYPE
+    elif request.format == ExportFormat.XLSX:
         data, content_type = build_workbook(content), XLSX_CONTENT_TYPE
     else:
         data, content_type = build_csv(content), CSV_CONTENT_TYPE
@@ -567,6 +663,7 @@ async def export_report(user: User, request: ExportRequest) -> ExportFile:
             "file_name": file_name,
             "format": request.format.value,
             "manager_name": manager,
+            "employees": len(listed),
         },
     )
     return ExportFile(file_name=file_name, content_type=content_type, data=data)

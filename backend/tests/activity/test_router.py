@@ -17,7 +17,9 @@ async def seed_activity(client: httpx.AsyncClient, headers: dict) -> str:
         json={"reviewed": True, "note": "Checked"},
         headers=headers,
     )
-    await client.post("/api/reports/export", json={"report_id": report_id}, headers=headers)
+    await client.post(
+        "/api/reports/export", json={"report_id": report_id, "format": "xlsx"}, headers=headers
+    )
     return report_id
 
 
