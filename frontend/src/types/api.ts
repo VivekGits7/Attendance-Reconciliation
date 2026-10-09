@@ -185,6 +185,8 @@ export interface paths {
      *     - columns are EmployeeCode, EmployeeName, Cardno, AttDate, FirstPunch, EndPunch
      *     - csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00
      *     - needs at least one saved roster version
+     *     - previously imported files can be approved again when punches are missing
+     *     - changed saved times are listed in conflicts as before and after values for approval
      *     - files above the import size limit are rejected with 413
      */
     post: operations["preview_punch_file_api_punches_imports_preview_post"];
@@ -219,7 +221,10 @@ export interface paths {
      *     - **file**: access card file, required, xlsx or csv, sent as multipart form data
      *     - identical days already saved are skipped
      *     - returns 200 with duplicate true when this exact file was imported before
-     *     - returns 409 when any saved day would get different times
+     *     - reimport restores missing days under the original import and skips identical days
+     *     - changed times replace the saved record for the same employee code and date
+     *     - days absent from the uploaded file are retained
+     *     - added, updated, and skipped counts describe this request
      */
     post: operations["create_punch_import_api_punches_imports_post"];
     delete?: never;
@@ -529,6 +534,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/reports/templates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download an import template
+     * @description Download the Excel template for a roster or access-card upload.
+     *
+     *     - **source**: required, either roster or punches
+     *     - the first sheet is the empty upload sheet with the exact column headers the import expects
+     *     - an Example rows sheet shows filled sample rows, and a How to fill sheet explains every column
+     *     - roster office day columns only accept Yes or blank
+     *     - the file name comes back in the Content-Disposition header
+     */
+    get: operations["get_import_template_api_reports_templates_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/activity": {
     parameters: {
       query?: never;
@@ -626,6 +657,12 @@ export interface components {
        * @example 1889
        */
       added?: number | null;
+      /**
+       * Updated
+       * @description Punch days updated
+       * @example 0
+       */
+      updated?: number | null;
       /**
        * Skipped
        * @description Identical days skipped
@@ -755,7 +792,8 @@ export interface components {
      *             "date_from": "2026-09-01",
      *             "date_to": "2026-09-25",
      *             "file_name": "Access_Card_Data.xlsx",
-     *             "skipped": 0
+     *             "skipped": 0,
+     *             "updated": 0
      *           },
      *           "entity_id": "1c6d0f9e-5b1a-4c55-9a43-6c1f1e2d7b10",
      *           "entity_type": "punch_import"
@@ -1561,6 +1599,11 @@ export interface components {
      */
     HolidaySortBy: "holiday_date" | "created_at";
     /**
+     * ImportSource
+     * @enum {string}
+     */
+    ImportSource: "roster" | "punches";
+    /**
      * InternalServerErrorResponse
      * @example {
      *       "error": {
@@ -1822,10 +1865,16 @@ export interface components {
       duplicate: boolean;
       /**
        * Added
-       * @description Employee days saved
+       * @description Employee days saved or restored in this request
        * @example 1889
        */
       added: number;
+      /**
+       * Updated
+       * @description Existing employee days updated in this request
+       * @example 0
+       */
+      updated: number;
       /**
        * Skipped
        * @description Identical days skipped
@@ -1983,7 +2032,8 @@ export interface components {
      *         "duplicate": false,
      *         "file_name": "Access_Card_Data.xlsx",
      *         "punch_import_id": "1c6d0f9e-5b1a-4c55-9a43-6c1f1e2d7b10",
-     *         "skipped": 0
+     *         "skipped": 0,
+     *         "updated": 0
      *       },
      *       "message": "1889 new records saved, 0 identical records skipped",
      *       "success": true
@@ -2115,7 +2165,7 @@ export interface components {
       file_name: string;
       /**
        * Can Import
-       * @description Whether the import can go ahead
+       * @description Whether new or changed days can be saved
        * @example true
        */
       can_import: boolean;
@@ -2157,10 +2207,16 @@ export interface components {
       date_to: string | null;
       /**
        * To Add
-       * @description New employee days to save
+       * @description Employee days missing from saved punches
        * @example 1889
        */
       to_add: number;
+      /**
+       * To Update
+       * @description Saved employee days with changed punch times
+       * @example 0
+       */
+      to_update: number;
       /**
        * To Skip
        * @description Identical days already saved
@@ -2192,7 +2248,7 @@ export interface components {
       errors: components["schemas"]["FileIssueData"][];
       /**
        * Conflicts
-       * @description Saved days with different times
+       * @description Before and after times for pending updates
        */
       conflicts: components["schemas"]["PunchConflictData"][];
       /**
@@ -2219,6 +2275,7 @@ export interface components {
      *         "source_rows": 1889,
      *         "to_add": 1889,
      *         "to_skip": 0,
+     *         "to_update": 0,
      *         "unmatched": [
      *           {
      *             "card_name": "Security Staff",
@@ -4553,7 +4610,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description File was imported before */
+      /** @description Existing import verified or repaired */
       200: {
         headers: {
           [name: string]: unknown;
@@ -4587,15 +4644,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Saved punches changed since the preview */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ConflictResponse"];
         };
       };
       /** @description File is larger than the import limit */
@@ -5667,6 +5715,67 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  get_import_template_api_reports_templates_get: {
+    parameters: {
+      query: {
+        /** @description Which template to download */
+        source: components["schemas"]["ImportSource"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Empty Excel template sent as a download */
+      200: {
+        headers: {
+          /** @description Attachment header with the template file name */
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
         };
       };
       /** @description Request validation failed */

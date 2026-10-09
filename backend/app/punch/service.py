@@ -11,7 +11,7 @@ from app.common.schemas import FileIssueData
 from app.common.spreadsheet import file_sha256, read_rows, read_upload
 from app.config import settings
 from app.database import transaction
-from app.error import BadRequestException, ConflictException
+from app.error import BadRequestException
 from app.punch.enums import PunchImportSortBy, PunchSortBy, UnmatchedSortBy
 from app.punch.model import Punch, PunchImport
 from app.punch.schemas import (
@@ -70,7 +70,10 @@ async def preview_punches(file: UploadFile) -> PunchPreviewData:
         unmatched_days[code] = unmatched_days.get(code, 0) + 1
     return PunchPreviewData(
         file_name=loaded.file_name,
-        can_import=parsed.error_count == 0 and not plan.conflicts and duplicate is None,
+        can_import=(
+            parsed.error_count == 0
+            and (duplicate is None or bool(plan.to_add) or bool(plan.to_update))
+        ),
         duplicate_file=duplicate is not None,
         source_rows=parsed.source_rows,
         records=len(parsed.records),
@@ -78,6 +81,7 @@ async def preview_punches(file: UploadFile) -> PunchPreviewData:
         date_from=parsed.date_from,
         date_to=parsed.date_to,
         to_add=len(plan.to_add),
+        to_update=len(plan.to_update),
         to_skip=plan.skipped,
         weekend_rows=sum(1 for record in parsed.records if record.attendance_date.weekday() >= 5),
         single_punch_days=sum(1 for record in parsed.records if record.single_punch),
@@ -91,13 +95,6 @@ async def preview_punches(file: UploadFile) -> PunchPreviewData:
             for code, days in sorted(unmatched_days.items())
         ],
     )
-
-
-@dataclass
-class ImportOutcome:
-    data: PunchImportData | None
-    created: bool
-    conflicts: int
 
 
 async def import_punches(user: User, file: UploadFile) -> tuple[PunchImportData, bool]:
@@ -114,7 +111,8 @@ async def import_punches(user: User, file: UploadFile) -> tuple[PunchImportData,
     async with transaction() as connection:
         await connection.execute("SELECT pg_advisory_xact_lock($1)", PUNCH_IMPORT_LOCK_KEY)
         duplicate = await PunchImport.find_by_hash(loaded.file_hash, connection)
-        if duplicate is not None:
+        plan = plan_import(await Punch.saved_times(parsed.records, connection), parsed.records)
+        if duplicate is not None and not plan.to_add and not plan.to_update:
             await record_event(
                 AuditAction.PUNCH_FILE_DUPLICATE_SKIPPED,
                 AuditEntity.PUNCH_IMPORT,
@@ -123,23 +121,10 @@ async def import_punches(user: User, file: UploadFile) -> tuple[PunchImportData,
                 details={"file_name": loaded.file_name},
                 connection=connection,
             )
-            outcome = ImportOutcome(
-                data=import_data(duplicate, True, 0, len(parsed.records)),
-                created=False,
-                conflicts=0,
-            )
+            result = import_data(duplicate, True, 0, plan.skipped)
         else:
-            plan = plan_import(await Punch.saved_times(parsed.records, connection), parsed.records)
-            if plan.conflicts:
-                await record_event(
-                    AuditAction.PUNCH_IMPORT_BLOCKED,
-                    AuditEntity.PUNCH_IMPORT,
-                    actor,
-                    details={"file_name": loaded.file_name, "conflicts": len(plan.conflicts)},
-                    connection=connection,
-                )
-                outcome = ImportOutcome(data=None, created=False, conflicts=len(plan.conflicts))
-            else:
+            punch_import = duplicate
+            if punch_import is None:
                 punch_import = await PunchImport.create(
                     connection,
                     loaded.file_name,
@@ -151,45 +136,45 @@ async def import_punches(user: User, file: UploadFile) -> tuple[PunchImportData,
                     date_to,
                     actor,
                 )
-                added = await Punch.bulk_create(
-                    connection,
-                    punch_import.punch_import_id,  # type: ignore[arg-type]
-                    plan.to_add,
-                )
-                await record_event(
-                    AuditAction.PUNCH_IMPORT_COMPLETED,
-                    AuditEntity.PUNCH_IMPORT,
-                    actor,
-                    entity_id=punch_import.punch_import_id,  # type: ignore[arg-type]
-                    details={
-                        "file_name": loaded.file_name,
-                        "added": added,
-                        "skipped": plan.skipped,
-                        "date_from": date_from,
-                        "date_to": date_to,
-                    },
-                    connection=connection,
-                )
-                outcome = ImportOutcome(
-                    data=import_data(punch_import, False, added, plan.skipped),
-                    created=True,
-                    conflicts=0,
-                )
-    if outcome.data is None:
-        raise ConflictException(
-            "Saved punches changed since the preview. Run the preview again to see the conflicts"
-        )
-    return outcome.data, outcome.created
+            added = await Punch.bulk_create(
+                connection,
+                punch_import.punch_import_id,  # type: ignore[arg-type]
+                plan.to_add,
+            )
+            updated = await Punch.bulk_update(
+                connection,
+                punch_import.punch_import_id,  # type: ignore[arg-type]
+                plan.to_update,
+            )
+            await record_event(
+                AuditAction.PUNCH_IMPORT_COMPLETED,
+                AuditEntity.PUNCH_IMPORT,
+                actor,
+                entity_id=punch_import.punch_import_id,  # type: ignore[arg-type]
+                details={
+                    "file_name": loaded.file_name,
+                    "added": added,
+                    "updated": updated,
+                    "skipped": plan.skipped,
+                    "date_from": date_from,
+                    "date_to": date_to,
+                    "restored": duplicate is not None,
+                },
+                connection=connection,
+            )
+            result = import_data(punch_import, duplicate is not None, added, plan.skipped, updated)
+    return result, duplicate is None
 
 
 def import_data(
-    punch_import: PunchImport, duplicate: bool, added: int, skipped: int
+    punch_import: PunchImport, duplicate: bool, added: int, skipped: int, updated: int = 0
 ) -> PunchImportData:
     return PunchImportData(
         punch_import_id=str(punch_import.punch_import_id),
         file_name=str(punch_import.file_name),
         duplicate=duplicate,
         added=added,
+        updated=updated,
         skipped=skipped,
         date_from=punch_import.date_from,  # type: ignore[arg-type]
         date_to=punch_import.date_to,  # type: ignore[arg-type]

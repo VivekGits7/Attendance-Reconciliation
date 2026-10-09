@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { ErrorNotice, Field, Input } from "@/components/ui/primitives";
 import { ResourceList } from "@/components/ui/resourceList";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { errorMessage } from "@/redux/axios";
 import { showToast } from "@/utils/toast";
 import type { Schema } from "@/types/contracts";
@@ -56,11 +57,11 @@ export default function Holidays({
           }}
         >
           <Field label="Holiday date">
-            <Input
-              type="date"
+            <DatePicker
+              ariaLabel="Holiday date"
               required
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={setDate}
             />
           </Field>
           <Field label="Holiday name">

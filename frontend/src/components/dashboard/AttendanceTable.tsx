@@ -9,13 +9,9 @@ import {
 import { reportApi } from "@/components/reports/Reportsapi";
 import { EmployeeDialog } from "@/components/reports/EmployeeDialog";
 import { Button } from "@/components/ui/button";
-import {
-  Badge,
-  ErrorNotice,
-  Input,
-  Loading,
-  Select,
-} from "@/components/ui/primitives";
+import { Badge, ErrorNotice, Input, Loading } from "@/components/ui/primitives";
+import { Dropdown } from "@/components/ui/Dropdown";
+import { ManagerInput } from "@/components/ui/ManagerInput";
 import { Pagination } from "@/components/ui/data";
 import { useResource } from "@/hooks/useResource";
 import { useFilters } from "@/components/ui/resourceList";
@@ -23,6 +19,33 @@ import { queryFor } from "@/utils/api";
 import { percent } from "@/utils/format";
 import { cn } from "@/utils/cn";
 import type { FilterValues, Schema } from "@/types/contracts";
+
+const FINDING_OPTIONS = [
+  { value: "", label: "All findings" },
+  { value: "all_recorded", label: "All days recorded" },
+  { value: "some_missed", label: "Some days missed" },
+  { value: "absent_all_days", label: "All expected days missed" },
+  { value: "not_scheduled", label: "Not scheduled" },
+];
+const REVIEW_OPTIONS = [
+  { value: "", label: "All employees" },
+  { value: "true", label: "Reviewed" },
+  { value: "false", label: "Not reviewed" },
+];
+const SORT_OPTIONS = [
+  { value: "employee_name", label: "Employee name" },
+  { value: "employee_code", label: "Employee code" },
+  { value: "manager_name", label: "Manager name" },
+  { value: "compliance", label: "Compliance" },
+  { value: "missed_days", label: "Missed days" },
+];
+const ORDER_OPTIONS = [
+  { value: "a_to_z", label: "Ascending" },
+  { value: "z_to_a", label: "Descending" },
+  { value: "latest", label: "Latest" },
+  { value: "oldest", label: "Oldest" },
+];
+const LIMIT_OPTIONS = ["10", "25", "50", "100"].map((value) => ({ value, label: value }));
 
 export function AttendanceTable({
   scope,
@@ -39,6 +62,7 @@ export function AttendanceTable({
     { limit: "10", sort_by: "employee_name", sort_order: "a_to_z" },
   );
   const [search, setSearch] = useState(filters.search ?? "");
+  const [showFilters, setShowFilters] = useState(false);
   const [selected, setSelected] = useState<Schema<"ReportEmployeeItem"> | null>(
     null,
   );
@@ -62,6 +86,7 @@ export function AttendanceTable({
   const query = {
     ...filters,
     ...scope,
+    manager_name: scope.manager_name || filters.manager_name || "",
     offset: previousScope === scopeKey ? filters.offset : "0",
   };
   useEffect(() => {
@@ -101,6 +126,15 @@ export function AttendanceTable({
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
+        <button
+          type="button"
+          className={cn("table-filters-toggle", showFilters && "active")}
+          aria-expanded={showFilters}
+          aria-controls="attendance-filters"
+          onClick={() => setShowFilters(!showFilters)}
+        >
+          <SlidersHorizontal size={15} /> Filters & sorting
+        </button>
         <label className="attention-toggle">
           <input
             type="checkbox"
@@ -112,104 +146,80 @@ export function AttendanceTable({
           />{" "}
           Needs attention only
         </label>
-        <details className="table-filters">
-          <summary>
-            <SlidersHorizontal size={15} /> Filters & sorting
-          </summary>
-          <div className="table-filter-fields">
-            <label>
-              Finding
-              <Select
-                value={filters.finding ?? ""}
-                onChange={(e) => update("finding", e.target.value)}
-              >
-                <option value="">All findings</option>
-                <option value="all_recorded">All days recorded</option>
-                <option value="some_missed">Some days missed</option>
-                <option value="absent_all_days">
-                  All expected days missed
-                </option>
-                <option value="not_scheduled">Not scheduled</option>
-              </Select>
-            </label>
-            <label>
-              HR review
-              <Select
-                value={filters.reviewed ?? ""}
-                disabled={!scope.report_id}
-                onChange={(e) => update("reviewed", e.target.value)}
-              >
-                <option value="">All employees</option>
-                <option value="true">Reviewed</option>
-                <option value="false">Not reviewed</option>
-              </Select>
-            </label>
-            <label>
-              Sort by
-              <Select
-                value={filters.sort_by}
-                onChange={(e) => update("sort_by", e.target.value)}
-              >
-                {[
-                  "employee_name",
-                  "employee_code",
-                  "manager_name",
-                  "compliance",
-                  "missed_days",
-                ].map((key) => (
-                  <option value={key} key={key}>
-                    {key.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label>
-              Order
-              <Select
-                value={filters.sort_order}
-                onChange={(e) => update("sort_order", e.target.value)}
-              >
-                <option value="a_to_z">Ascending</option>
-                <option value="z_to_a">Descending</option>
-                <option value="latest">Latest</option>
-                <option value="oldest">Oldest</option>
-              </Select>
-            </label>
-            <label>
-              Rows per page
-              <Select
-                value={filters.limit}
-                onChange={(e) => update("limit", e.target.value)}
-              >
-                {[10, 25, 50, 100].map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setSearch("");
-                setFilters({
-                  limit: "10",
-                  offset: "0",
-                  sort_by: "employee_name",
-                  sort_order: "a_to_z",
-                });
-              }}
-            >
-              Clear filters
-            </Button>
-          </div>
-        </details>
-      </div>
-      {!scope.report_id && (
-        <div className="review-hint">
-          Save this report for review to add HR decisions and notes.
+        {showFilters && (
+        <div id="attendance-filters" className="table-filter-fields">
+          <label>
+            Reporting manager
+            <ManagerInput
+              value={scope.manager_name || filters.manager_name || ""}
+              scope={scope}
+              disabled={Boolean(scope.manager_name)}
+              onChange={(value) => update("manager_name", value)}
+            />
+          </label>
+          <label>
+            Finding
+            <Dropdown
+              ariaLabel="Finding"
+              value={filters.finding ?? ""}
+              onChange={(value) => update("finding", value)}
+              options={FINDING_OPTIONS}
+            />
+          </label>
+          <label>
+            HR review
+            <Dropdown
+              ariaLabel="HR review"
+              value={filters.reviewed ?? ""}
+              disabled={!scope.report_id}
+              onChange={(value) => update("reviewed", value)}
+              options={REVIEW_OPTIONS}
+            />
+          </label>
+          <label>
+            Sort by
+            <Dropdown
+              ariaLabel="Sort by"
+              value={filters.sort_by}
+              onChange={(value) => update("sort_by", value)}
+              options={SORT_OPTIONS}
+            />
+          </label>
+          <label>
+            Order
+            <Dropdown
+              ariaLabel="Order"
+              value={filters.sort_order}
+              onChange={(value) => update("sort_order", value)}
+              options={ORDER_OPTIONS}
+            />
+          </label>
+          <label>
+            Rows per page
+            <Dropdown
+              ariaLabel="Rows per page"
+              value={filters.limit}
+              onChange={(value) => update("limit", value)}
+              options={LIMIT_OPTIONS}
+            />
+          </label>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setSearch("");
+              setFilters({
+                limit: "10",
+                offset: "0",
+                sort_by: "employee_name",
+                sort_order: "a_to_z",
+              });
+            }}
+          >
+            Clear filters
+          </Button>
         </div>
-      )}
+        )}
+      </div>
       {resource.loading ? (
         <div className="px-6">
           <Loading />
@@ -242,14 +252,6 @@ export function AttendanceTable({
                           className="employee-name"
                           onClick={() => setSelected(employee)}
                         >
-                          <span className="employee-avatar">
-                            {employee.employee_name
-                              .split(" ")
-                              .filter(Boolean)
-                              .slice(0, 2)
-                              .map((part) => part[0])
-                              .join("")}
-                          </span>
                           <span>
                             <strong>{employee.employee_name}</strong>
                             <small>{employee.employee_code}</small>
@@ -337,12 +339,12 @@ export function AttendanceTable({
                   <Users size={23} />
                 </span>
                 <h3>
-                  {search || filters.needs_attention || filters.finding
+                  {search || filters.needs_attention || filters.finding || filters.manager_name
                     ? "No employees match your filters"
                     : "Your attendance report starts here"}
                 </h3>
                 <p>
-                  {search || filters.needs_attention || filters.finding
+                  {search || filters.needs_attention || filters.finding || filters.manager_name
                     ? "Clear a filter or search for a different name."
                     : "Add your roster and access-card records below, then generate a report for your dates."}
                 </p>

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useResource } from "@/hooks/useResource";
-import { defaults, FilterPanel } from "@/components/ui/filters";
+import { defaults, FilterPanel, PINNED_LABEL } from "@/components/ui/filters";
 import { Card, ErrorNotice, Loading } from "@/components/ui/primitives";
 import { DataTable, Pagination, type Column } from "@/components/ui/data";
 import { queryFor } from "@/utils/api";
@@ -41,6 +41,20 @@ export function useFilters(
       { replace: true },
     );
   return [query, setQuery] as const;
+}
+export function usePinnedFilter(namespace: string) {
+  const [, setParams] = useSearchParams();
+  return (name: string, value: string, caption: string) =>
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set(`${namespace}.${name}`, value);
+        next.set(`${namespace}.${name}${PINNED_LABEL}`, caption);
+        next.set(`${namespace}.offset`, "0");
+        return next;
+      },
+      { replace: true },
+    );
 }
 interface PageResult<T> {
   rows: T[];
@@ -83,6 +97,8 @@ export function ResourceList<P extends GetPath, T extends object>({
       <FilterPanel path={path} value={query} onChange={setQuery} />
       <Card
         title={title}
+        subtitle={result?.meta}
+        dense
         className="resource-list-card rounded-none border-0 p-0 shadow-none sm:p-0"
       >
         {resource.loading ? (
@@ -92,7 +108,6 @@ export function ResourceList<P extends GetPath, T extends object>({
         ) : (
           result && (
             <>
-              {result.meta}
               <DataTable
                 rows={result.rows}
                 columns={columns}

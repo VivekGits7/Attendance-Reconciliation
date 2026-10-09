@@ -1,16 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowRight,
   CalendarDays,
-  FileSpreadsheet,
   History,
-  Layers3,
-  Plus,
   Users,
   Fingerprint,
+  CircleAlert,
 } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
+import { punchApi } from "@/components/punches/Punchesapi";
 import { ReportActions } from "@/components/reports/ReportActions";
+import { SavedReportInput } from "@/components/reports/SavedReportInput";
 import { ComplianceOverview } from "@/components/dashboard/ComplianceOverview";
 import { AttendanceTable } from "@/components/dashboard/AttendanceTable";
 import Roster from "@/components/roster/Roster";
@@ -18,15 +18,21 @@ import Punches from "@/components/punches/Punches";
 import Holidays from "@/components/holidays/Holidays";
 import Activity from "@/components/activity/Activity";
 import { ImportDialog } from "@/components/records/ImportDialog";
+import { FileDrop } from "@/components/records/FileDrop";
+import {
+  IMPORT_SOURCES,
+  type ImportKind,
+} from "@/components/records/importSources";
 import { ResourceList, useFilters } from "@/components/ui/resourceList";
 import { ManagerInput } from "@/components/ui/filters";
 import { Modal } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ErrorNotice, Field, Input, Select } from "@/components/ui/primitives";
+import { ErrorNotice, Field } from "@/components/ui/primitives";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { useAutoFilters } from "@/hooks/useAutoFilters";
 import { useResource } from "@/hooks/useResource";
 import { queryFor } from "@/utils/api";
 import { lastWeek, percent } from "@/utils/format";
-import { errorMessage } from "@/redux/axios";
 import { cn } from "@/utils/cn";
 import type { Schema } from "@/types/contracts";
 
@@ -36,20 +42,20 @@ export default function Dashboard() {
     manager_name: "",
     report_id: "",
   });
-  const [draft, setDraft] = useState(scope);
-  const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [importKind, setImportKind] = useState<"roster" | "punches" | null>(
-    null,
-  );
+  const [importing, setImporting] = useState<{
+    kind: ImportKind;
+    file?: File;
+    effective?: string;
+  } | null>(null);
+  const [rosterEffective, setRosterEffective] = useState("");
   const [recordsTab, setRecordsTab] = useState("roster");
   const [historyOpen, setHistoryOpen] = useState(false);
   const refresh = () => setRevision((value) => value + 1);
   const scopeKey = JSON.stringify(scope);
-  useEffect(() => {
-    setDraft(scope);
-    setError("");
-  }, [scopeKey]);
+  const { draft, error, update } = useAutoFilters(scope, setScope, (next) => {
+    queryFor("/api/reports/dashboard", next);
+  });
   const resource = useResource(
     (signal) =>
       reportApi.dashboard(queryFor("/api/reports/dashboard", scope), signal),
@@ -59,7 +65,35 @@ export default function Dashboard() {
     (signal) => reportApi.saved({ limit: 100, sort_order: "latest" }, signal),
     String(revision),
   );
+  const imports = useResource(
+    (signal) => punchApi.imports({ limit: 1, sort_order: "latest" }, signal),
+    String(revision),
+  );
+  const coverage = useResource(
+    (signal) =>
+      scope.report_id
+        ? Promise.resolve(undefined)
+        : punchApi.coverage(
+            { date_from: scope.date_from, date_to: scope.date_to, limit: 1 },
+            signal,
+          ),
+    scopeKey + revision,
+  );
   const dashboard = resource.data?.data;
+  const latestImport = imports.data?.data[0];
+  const noPunches =
+    dashboard &&
+    !scope.report_id &&
+    !coverage.loading &&
+    coverage.data?.total === 0;
+  const partialCoverage =
+    dashboard &&
+    !scope.report_id &&
+    !coverage.loading &&
+    coverage.data?.date_from &&
+    coverage.data?.date_to &&
+    (dashboard.period.date_from < coverage.data.date_from ||
+      dashboard.period.date_to > coverage.data.date_to);
   const resolvedScope = dashboard
     ? {
         ...scope,
@@ -114,55 +148,29 @@ export default function Dashboard() {
                 <span className="status-dot" />
                 {scope.report_id ? "Saved report" : "Live attendance"}
               </span>
-              <Button
-                className="last-week-button"
-                variant="ghost"
-                onClick={() => {
-                  const next = { ...draft, ...lastWeek(), report_id: "" };
-                  setDraft(next);
-                  setScope(next);
-                  refresh();
-                }}
-              >
-                Last week
-              </Button>
             </div>
           </div>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              try {
-                queryFor("/api/reports/dashboard", draft);
-                setError("");
-                setScope(draft);
-                refresh();
-              } catch (reason) {
-                setError(errorMessage(reason));
-              }
-            }}
-            className="period-form"
-          >
+          <div className="period-form" aria-busy={resource.loading}>
             <Field label="From">
-              <Input
-                type="date"
+              <DatePicker
+                ariaLabel="From"
                 required
                 disabled={Boolean(draft.report_id)}
-                value={draft.date_from}
-                onChange={(e) =>
-                  setDraft({ ...draft, date_from: e.target.value })
-                }
+                value={draft.date_from ?? ""}
+                max={draft.date_to}
+                range={[draft.date_from, draft.date_to]}
+                onChange={(value) => update({ ...draft, date_from: value })}
               />
             </Field>
             <Field label="To">
-              <Input
-                type="date"
+              <DatePicker
+                ariaLabel="To"
                 required
-                min={draft.date_from}
                 disabled={Boolean(draft.report_id)}
-                value={draft.date_to}
-                onChange={(e) =>
-                  setDraft({ ...draft, date_to: e.target.value })
-                }
+                value={draft.date_to ?? ""}
+                min={draft.date_from}
+                range={[draft.date_from, draft.date_to]}
+                onChange={(value) => update({ ...draft, date_to: value })}
               />
             </Field>
             <Field label="Reporting manager">
@@ -170,47 +178,25 @@ export default function Dashboard() {
                 compact
                 value={draft.manager_name ?? ""}
                 scope={draft}
-                onChange={(value) =>
-                  setDraft({ ...draft, manager_name: value })
-                }
+                onChange={(value) => update({ ...draft, manager_name: value })}
               />
             </Field>
-            <Button
-              className="generate-button"
-              type="submit"
-              busy={resource.loading}
-            >
-              Generate report <ArrowRight size={16} />
-            </Button>
             <div className="saved-control">
               <Field label="Saved reports">
-                <Select
-                  disabled={saved.loading || Boolean(saved.error)}
+                <SavedReportInput
                   value={draft.report_id ?? ""}
-                  onChange={(e) => {
-                    const report = saved.data?.data.find(
-                      (item) => item.report_id === e.target.value,
-                    );
-                    if (report) {
-                      selectReport(report);
-                    } else {
-                      setScope({ ...scope, ...lastWeek(), report_id: "" });
-                    }
+                  selectedLabel={
+                    saved.data?.data.find(
+                      (item) => item.report_id === draft.report_id,
+                    )?.label ??
+                    `Saved report, ${draft.date_from} to ${draft.date_to}`
+                  }
+                  revision={revision}
+                  onChange={(report) => {
+                    if (report) selectReport(report);
+                    else setScope({ ...scope, ...lastWeek(), report_id: "" });
                   }}
-                >
-                  <option value="">
-                    {saved.loading
-                      ? "Loading saved reports…"
-                      : saved.error
-                        ? "Saved reports unavailable"
-                        : "Select a saved report"}
-                  </option>
-                  {saved.data?.data.map((report) => (
-                    <option key={report.report_id} value={report.report_id}>
-                      {report.label} · {report.date_from}
-                    </option>
-                  ))}
-                </Select>
+                />
               </Field>
               <button
                 type="button"
@@ -221,7 +207,7 @@ export default function Dashboard() {
                 <History size={18} />
               </button>
             </div>
-          </form>
+          </div>
           {error && (
             <div className="mt-4">
               <ErrorNotice error={error} />
@@ -230,6 +216,79 @@ export default function Dashboard() {
         </section>
         {resource.error && (
           <ErrorNotice error={resource.error} retry={resource.refresh} />
+        )}
+        {coverage.error && !scope.report_id && (
+          <ErrorNotice
+            error={`Could not check access-card records: ${coverage.error}`}
+            retry={coverage.refresh}
+          />
+        )}
+        {(noPunches || partialCoverage) && dashboard && (
+          <div
+            role="status"
+            className="flex flex-col gap-4 rounded-lg border border-border bg-[var(--amber-soft)] p-5 sm:flex-row sm:items-center"
+          >
+            <CircleAlert size={20} className="shrink-0 text-[var(--amber)]" />
+            <div className="flex-1 space-y-1">
+              <p className="font-semibold">
+                {noPunches
+                  ? "No access-card records for this period"
+                  : "Selected dates extend beyond saved access-card records"}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {noPunches ? (
+                  <>
+                    No punches are saved from {dashboard.period.date_from} to{" "}
+                    {dashboard.period.date_to}.
+                  </>
+                ) : (
+                  <>
+                    Saved punches in this report run from{" "}
+                    {coverage.data?.date_from} to {coverage.data?.date_to}.
+                  </>
+                )}{" "}
+                Scheduled days without punches count as absent and reduce
+                compliance.
+                {latestImport && (
+                  <>
+                    {" "}
+                    Your latest import covers {latestImport.date_from} to{" "}
+                    {latestImport.date_to}.
+                  </>
+                )}
+              </p>
+            </div>
+            {latestImport &&
+            (latestImport.date_from !== dashboard.period.date_from ||
+              latestImport.date_to !== dashboard.period.date_to) ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setScope({
+                    ...scope,
+                    date_from: latestImport.date_from,
+                    date_to: latestImport.date_to,
+                    report_id: "",
+                  });
+                }}
+              >
+                View latest import <ArrowRight size={16} />
+              </Button>
+            ) : (
+              !imports.loading &&
+              !imports.error && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setImporting({ kind: "punches" })}
+                >
+                  Import access-card records
+                </Button>
+              )
+            )}
+            {imports.error && (
+              <ErrorNotice error={imports.error} retry={imports.refresh} />
+            )}
+          </div>
         )}
         <ComplianceOverview data={dashboard} loading={resource.loading} />
       </section>
@@ -242,20 +301,47 @@ export default function Dashboard() {
         <div className="section-heading">
           <div>
             <span className="eyebrow">THE DATA BEHIND THE DAYS</span>
-            <h2>Source records</h2>
-            <p>Your employee schedules and access-card records, together.</p>
+            <div className="heading-inline">
+              <h2>Source records</h2>
+              <p>Your employee schedules and access-card records, together.</p>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setImportKind("roster")}>
-              <Plus size={15} /> Update roster
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setImportKind("punches")}
+        </div>
+        <div className="upload-grid">
+          {(["roster", "punches"] as const).map((kind) => (
+            <FileDrop
+              key={kind}
+              title={IMPORT_SOURCES[kind].title}
+              description={IMPORT_SOURCES[kind].description}
+              onDownloadTemplate={() => reportApi.template(kind)}
+              icon={
+                kind === "roster" ? (
+                  <Users size={18} />
+                ) : (
+                  <Fingerprint size={18} />
+                )
+              }
+              onFile={(file) =>
+                setImporting({
+                  kind,
+                  file,
+                  effective: kind === "roster" ? rosterEffective : undefined,
+                })
+              }
             >
-              <FileSpreadsheet size={15} /> Import card records
-            </Button>
-          </div>
+              {kind === "roster" && (
+                <label className="file-drop-field">
+                  Effective from
+                  <DatePicker
+                    ariaLabel="Roster effective from"
+                    placeholder="First day this roster applies"
+                    value={rosterEffective}
+                    onChange={setRosterEffective}
+                  />
+                </label>
+              )}
+            </FileDrop>
+          ))}
         </div>
         <div className="panel source-panel">
           <div
@@ -279,57 +365,28 @@ export default function Dashboard() {
             >
               <Fingerprint size={17} /> Access-card records
             </Button>
-            <Button
-              variant="ghost"
-              aria-pressed={recordsTab === "managers"}
-              className={cn(
-                "source-tab",
-                recordsTab === "managers" && "active",
-              )}
-              onClick={() => setRecordsTab("managers")}
-            >
-              <Layers3 size={17} /> Team compliance
-            </Button>
           </div>
           <div className="source-content">
             {recordsTab === "roster" ? (
               <Roster revision={revision} />
-            ) : recordsTab === "punches" ? (
-              <Punches revision={revision} />
             ) : (
-              <ResourceList
-                path="/api/reports/managers"
-                namespace="teams"
-                title="Reporting manager compliance"
-                loader={reportApi.managers}
-                revision={revision}
-                initial={resolvedScope}
-                select={(response) => ({ ...response, rows: response.data })}
-                columns={[
-                  { key: "rank", title: "Rank" },
-                  { key: "manager_name", title: "Reporting manager" },
-                  { key: "employees", title: "Employees" },
-                  { key: "expected_days", title: "Expected days" },
-                  { key: "present_days", title: "Present days" },
-                  {
-                    key: "compliance",
-                    render: (row) => percent(row.compliance),
-                  },
-                  { key: "needs_attention", title: "Need attention" },
-                ]}
-                rowKey={(row) => row.manager_name}
-              />
+              <Punches revision={revision} />
             )}
           </div>
         </div>
       </section>
       <Holidays onChanged={refresh} revision={revision} />
       <Activity revision={revision} />
-      {importKind && (
+      {importing && (
         <ImportDialog
-          kind={importKind}
-          close={() => setImportKind(null)}
-          onImported={refresh}
+          kind={importing.kind}
+          initialFile={importing.file}
+          initialEffective={importing.effective}
+          close={() => setImporting(null)}
+          onImported={() => {
+            if (importing.kind === "roster") setRosterEffective("");
+            refresh();
+          }}
         />
       )}
       <Modal

@@ -62,6 +62,8 @@ Swagger is available at `http://localhost:8000/docs` outside production.
 
 Both file types accept xlsx or csv, picked by the file extension. Files above `MAX_IMPORT_BYTES` get a 413. Csv dates use ISO format like `2026-09-03` and `2026-09-03 09:15:00`. Files are parsed in memory and never stored, only their name and hash are saved.
 
+Re-uploading an access-card file checks its actual saved punches, even when its hash already exists. Identical days are skipped, missing days are added, and changed times replace the existing record for the same normalized employee code and date. The preview shows `to_add`, `to_update`, `to_skip`, and before/after values in `conflicts`. Approving saves all changes in one transaction; invalid files save nothing. Days absent from the file are retained, and saved report snapshots keep their original compliance results. Existing file hashes reuse their import id and return 200 with `duplicate: true`; new files return 201. `added`, `updated`, and `skipped` describe this request, and updates are recorded in workspace activity.
+
 ## Reports
 
 | Screen | Endpoint |
@@ -72,11 +74,14 @@ Both file types accept xlsx or csv, picked by the file extension. Files above `M
 | Manager-wise compliance | `GET /api/reports/managers` |
 | Save for review, saved list, mark reviewed | `POST /api/reports`, `GET /api/reports`, `PATCH /api/reports/{report_id}/employees/{employee_code}/review` |
 | Excel or CSV download | `POST /api/reports/export` |
+| Roster or access-card upload template | `GET /api/reports/templates?source=roster` or `source=punches` |
 | Activity history | `GET /api/activity` |
 
 Report reads take `date_from` and `date_to`, or a saved `report_id`. Without dates they use the last full Monday to Sunday week in `REPORT_TIMEZONE`.
 
-`POST /api/reports/export` returns the file itself, not JSON. The file name comes in the `Content-Disposition` header, which CORS exposes to the browser.
+The roster must be saved with an effective date on or before the report start. Match employees by normalized code only. For each scheduled Monday to Friday, excluding holidays, any punch means present; no punch means absent. Other weekdays and unknown codes do not count toward compliance. If the selected week has no imported punches, all expected days are absent, so choose dates covered by the access-card file when checking an import.
+
+`POST /api/reports/export` and `GET /api/reports/templates` return the file itself, not JSON. The file name comes in the `Content-Disposition` header, which CORS exposes to the browser.
 
 ## Tests
 

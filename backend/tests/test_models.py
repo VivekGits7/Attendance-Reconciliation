@@ -54,6 +54,7 @@ async def test_holiday_model_serialises(client: httpx.AsyncClient, auth_headers:
 async def test_empty_inputs_short_circuit(db_conn: asyncpg.Connection) -> None:
     assert await Punch.saved_times([]) == {}
     assert await Punch.bulk_create(db_conn, uuid.uuid4(), []) == 0
+    assert await Punch.bulk_update(db_conn, uuid.uuid4(), []) == 0
     assert await Punch.off_roster_days([]) == set()
     assert await RosterEmployee.snapshots([]) == []
 

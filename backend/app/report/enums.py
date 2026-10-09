@@ -42,6 +42,11 @@ class ExportFormat(str, Enum):
     CSV = "csv"
 
 
+class ImportSource(str, Enum):
+    ROSTER = "roster"
+    PUNCHES = "punches"
+
+
 FINDING_LABELS = {
     Finding.ALL_RECORDED: "All days recorded",
     Finding.SOME_MISSED: "Missed days",

@@ -1,12 +1,19 @@
 import { rosterApi } from "@/components/roster/Rosterapi";
-import { ResourceList } from "@/components/ui/resourceList";
+import { useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { ResourceList, usePinnedFilter } from "@/components/ui/resourceList";
 import { TabView } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/primitives";
 import { display } from "@/utils/format";
+import { WeekStrip } from "@/components/roster/WeekStrip";
 
 export default function Roster({ revision = 0 }: { revision?: number }) {
+  const [tab, setTab] = useState("employees");
+  const pinEmployees = usePinnedFilter("roster");
   return (
     <TabView
+      value={tab}
+      onChange={setTab}
       tabs={[
         {
           value: "employees",
@@ -22,11 +29,13 @@ export default function Roster({ revision = 0 }: { revision?: number }) {
               select={(response) => ({
                 ...response,
                 rows: response.data.employees,
-                meta: (
-                  <p className="mb-4 text-xs text-muted-foreground">
-                    Roster effective from {response.data.effective_from}
-                  </p>
-                ),
+                meta: `Effective from ${new Date(
+                  `${response.data.effective_from}T00:00:00`,
+                ).toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}`,
               })}
               columns={[
                 { key: "employee_name", title: "Employee" },
@@ -36,19 +45,7 @@ export default function Roster({ revision = 0 }: { revision?: number }) {
                 {
                   key: "office_days",
                   title: "Office days",
-                  render: (row) => (
-                    <div className="flex flex-wrap gap-1">
-                      {row.office_days.length ? (
-                        row.office_days.map((day) => (
-                          <Badge key={day}>{day.slice(0, 3)}</Badge>
-                        ))
-                      ) : (
-                        <span className="text-muted-foreground">
-                          Not scheduled
-                        </span>
-                      )}
-                    </div>
-                  ),
+                  render: (row) => <WeekStrip days={row.office_days} />,
                 },
               ]}
               rowKey={(row) => row.employee_code}
@@ -88,6 +85,22 @@ export default function Roster({ revision = 0 }: { revision?: number }) {
                 },
               ]}
               rowKey={(row) => row.roster_version_id}
+              actions={(row) => (
+                <button
+                  type="button"
+                  className="inline-link history-link"
+                  onClick={() => {
+                    pinEmployees(
+                      "roster_version_id",
+                      row.roster_version_id,
+                      `employees from ${row.file_name}`,
+                    );
+                    setTab("employees");
+                  }}
+                >
+                  View employees <ArrowRight size={14} />
+                </button>
+              )}
             />
           ),
         },

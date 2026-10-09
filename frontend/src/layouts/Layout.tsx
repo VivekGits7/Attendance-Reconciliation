@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
-import { CalendarCheck2, LogOut, Moon, Sun, ArrowUpRight } from "lucide-react";
+import { LogOut, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { authApi } from "@/components/auth/Authapi";
 import { Button } from "@/components/ui/button";
@@ -56,9 +56,6 @@ export default function Layout() {
             className="brand"
             aria-label="TCG Digital attendance overview"
           >
-            <span className="brand-mark">
-              <CalendarCheck2 size={23} strokeWidth={1.7} />
-            </span>
             <span>
               TCG <strong>Digital</strong>
             </span>
@@ -66,6 +63,19 @@ export default function Layout() {
           <span className="workspace-label">
             Kolkata <span className="hidden sm:inline">workspace</span>
           </span>
+          <nav className="workspace-nav" aria-label="Workspace sections">
+            {navigation.map(({ id, label }) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                onClick={() => setActive(id)}
+                aria-current={active === id ? "location" : undefined}
+                className={cn("workspace-nav-link", active === id && "active")}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
           <div className="ml-auto flex items-center gap-2">
             <span className="workspace-status hidden sm:inline-flex">
               <span /> HR workspace
@@ -109,35 +119,12 @@ export default function Layout() {
             </Button>
           </div>
         </div>
-        <div className="nav-border">
-          <nav
-            className="workspace-container workspace-nav"
-            aria-label="Workspace sections"
-          >
-            {navigation.map(({ id, label }) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                onClick={() => setActive(id)}
-                aria-current={active === id ? "location" : undefined}
-                className={cn("workspace-nav-link", active === id && "active")}
-              >
-                {label}
-              </a>
-            ))}
-            <span className="nav-caption">
-              <ArrowUpRight size={13} /> One workspace. Every office day.
-            </span>
-          </nav>
-        </div>
       </header>
       <main id="main" className="workspace-container workspace-main">
         <Outlet />
       </main>
       <footer className="workspace-container workspace-footer">
-        <span>
-          <CalendarCheck2 size={15} /> TCG Digital · Attendance workspace
-        </span>
+        <span>TCG Digital · Attendance workspace</span>
         <span>
           Kolkata, India <span className="footer-dot">·</span> Asia / Kolkata
         </span>

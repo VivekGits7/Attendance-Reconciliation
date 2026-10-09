@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode, SelectHTMLAttributes } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
@@ -12,23 +12,6 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
       )}
       {...props}
     />
-  );
-}
-export function Select({
-  className,
-  children,
-  ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select
-      className={cn(
-        "min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </select>
   );
 }
 export function Field({
@@ -77,11 +60,15 @@ export function PageTitle({
 }
 export function Card({
   title,
+  subtitle,
   children,
   className,
   action,
+  dense = false,
 }: {
   title?: string;
+  subtitle?: ReactNode;
+  dense?: boolean;
   children: ReactNode;
   className?: string;
   action?: ReactNode;
@@ -94,8 +81,18 @@ export function Card({
       )}
     >
       {(title || action) && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">{title}</h2>
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-3",
+            dense ? "mb-3" : "mb-5",
+          )}
+        >
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-base font-semibold">{title}</h2>
+            {subtitle && (
+              <span className="text-xs text-muted-foreground">{subtitle}</span>
+            )}
+          </div>
           {action}
         </div>
       )}
@@ -113,7 +110,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex rounded-md px-2 py-1 text-xs font-medium",
+        "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium",
         tone === "good"
           ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
           : tone === "warning"

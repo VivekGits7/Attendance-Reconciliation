@@ -3,7 +3,8 @@ import { Download, Save, Check } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
-import { ErrorNotice, Field, Input, Select } from "@/components/ui/primitives";
+import { ErrorNotice, Field, Input } from "@/components/ui/primitives";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { errorMessage } from "@/redux/axios";
 import { showToast } from "@/utils/toast";
 import type { FilterValues, Schema } from "@/types/contracts";
@@ -117,15 +118,19 @@ export function ReportActions({
           ) : (
             <>
               <Field label="File format">
-                <Select
+                <Dropdown
+                  ariaLabel="File format"
                   value={format}
-                  onChange={(e) => setFormat(e.target.value as typeof format)}
-                >
-                  <option value="xlsx">
-                    Excel workbook · Summary, employees, missed dates & managers
-                  </option>
-                  <option value="csv">CSV · Employee attendance</option>
-                </Select>
+                  onChange={(value) => setFormat(value as typeof format)}
+                  options={[
+                    {
+                      value: "xlsx",
+                      label:
+                        "Excel workbook · Summary, employees, missed dates & managers",
+                    },
+                    { value: "csv", label: "CSV · Employee attendance" },
+                  ]}
+                />
               </Field>
               <label className="flex min-h-11 items-center gap-3 text-sm">
                 <input

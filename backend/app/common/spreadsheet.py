@@ -7,8 +7,11 @@ from pathlib import PurePath
 from zipfile import BadZipFile
 
 from fastapi import UploadFile
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from app.error import BadRequestException, PayloadTooLargeException
 
@@ -17,6 +20,13 @@ CSV_CONTENT_TYPE = "text/csv"
 SPREADSHEET_EXTENSIONS = {".xlsx": XLSX_CONTENT_TYPE, ".csv": CSV_CONTENT_TYPE}
 FILE_NAME_MAX_LENGTH = 255
 EXCEL_EPOCH = datetime(1899, 12, 30)
+EXAMPLE_ROW_PREFIX = "e.g."
+TEMPLATE_GUIDE_SHEET = "How to fill"
+TEMPLATE_INPUT_ROWS = 5000
+HEADER_FONT = Font(bold=True, color="262A3D")
+HEADER_FILL = PatternFill("solid", fgColor="EEECF8")
+SAMPLE_FILL = PatternFill("solid", fgColor="F7F8FB")
+SAMPLE_FONT = Font(italic=True, color="667085")
 
 
 @dataclass(frozen=True)
@@ -24,6 +34,22 @@ class FileIssue:
     row: int | None
     column: str | None
     message: str
+
+
+@dataclass(frozen=True)
+class TemplateColumn:
+    name: str
+    guide: str
+    width: int = 18
+    choices: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SheetTemplate:
+    sheet_title: str
+    file_name: str
+    columns: tuple[TemplateColumn, ...]
+    samples: tuple[tuple[str, ...], ...]
 
 
 @dataclass(frozen=True)
@@ -143,8 +169,15 @@ def data_rows(rows: list[tuple[object, ...]], header_index: int) -> list[SheetRo
     return [
         SheetRow(number=index + 1, cells=row)
         for index, row in enumerate(rows)
-        if index > header_index and any(cell_text(value) for value in row)
+        if index > header_index
+        and any(cell_text(value) for value in row)
+        and not is_example_row(row)
     ]
+
+
+def is_example_row(row: tuple[object, ...]) -> bool:
+    first = next((cell_text(value) for value in row if cell_text(value)), "")
+    return first.lower().startswith(EXAMPLE_ROW_PREFIX)
 
 
 def whole_seconds(value: datetime) -> datetime:
@@ -196,3 +229,76 @@ def parse_timestamp(value: object, on_date: date) -> datetime | None:
         return whole_seconds(datetime.combine(on_date, time.fromisoformat(text)))
     except ValueError as error:
         raise ValueError("Use a time like 2026-09-03 09:15:00") from error
+
+
+def _header_row(sheet, row: int, labels: list[str]) -> None:
+    for position, label in enumerate(labels, start=1):
+        cell = sheet.cell(row=row, column=position, value=label)
+        cell.font = HEADER_FONT
+        cell.fill = HEADER_FILL
+
+
+def _column_sheet(sheet, template: SheetTemplate) -> None:
+    _header_row(sheet, 1, [column.name for column in template.columns])
+    sheet.freeze_panes = "A2"
+    for position, column in enumerate(template.columns, start=1):
+        sheet.column_dimensions[get_column_letter(position)].width = column.width
+
+
+def build_template(template: SheetTemplate) -> bytes:
+    workbook = Workbook()
+    entry = workbook.active
+    entry.title = template.sheet_title
+    _column_sheet(entry, template)
+    for position, column in enumerate(template.columns, start=1):
+        if not column.choices:
+            continue
+        letter = get_column_letter(position)
+        choices = DataValidation(
+            type="list",
+            formula1=f'"{",".join(column.choices)}"',
+            allow_blank=True,
+            showErrorMessage=True,
+            errorTitle=column.name,
+            error=column.guide,
+        )
+        choices.add(f"{letter}2:{letter}{TEMPLATE_INPUT_ROWS}")
+        entry.add_data_validation(choices)
+
+    for row, sample in enumerate(template.samples, start=2):
+        for position, value in enumerate(sample, start=1):
+            text = f"{EXAMPLE_ROW_PREFIX} {value}" if position == 1 else value
+            cell = entry.cell(row=row, column=position, value=text or None)
+            cell.fill = SAMPLE_FILL
+            cell.font = SAMPLE_FONT
+
+    guide = workbook.create_sheet(TEMPLATE_GUIDE_SHEET)
+    guide.column_dimensions["A"].width = 20
+    guide.column_dimensions["B"].width = 80
+    title = guide.cell(
+        row=1, column=1, value=f"Fill the {template.sheet_title} sheet, one row per record."
+    )
+    title.font = Font(bold=True, size=12)
+    guide.cell(
+        row=2,
+        column=1,
+        value="Keep the header names exactly as they are. Only the first sheet is imported.",
+    )
+    guide.cell(
+        row=3,
+        column=1,
+        value=(
+            f"The grey rows starting with {EXAMPLE_ROW_PREFIX} are examples and are skipped "
+            "on import, so you can leave them or delete them."
+        ),
+    )
+    _header_row(guide, 5, ["Column", "What to enter"])
+    for row, column in enumerate(template.columns, start=6):
+        guide.cell(row=row, column=1, value=column.name).font = Font(bold=True)
+        guide.cell(row=row, column=2, value=column.guide).alignment = Alignment(
+            wrap_text=True, vertical="top"
+        )
+
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()

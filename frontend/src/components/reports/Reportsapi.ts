@@ -1,7 +1,40 @@
-import axios from "axios";
+import axios, { type AxiosResponse } from "axios";
 import { axiosInstance } from "@/redux/axios";
 import { get } from "@/utils/api";
 import type { Query, Schema } from "@/types/contracts";
+
+export type TemplateSource = Query<"/api/reports/templates">["source"];
+
+async function download(
+  request: () => Promise<AxiosResponse<Blob>>,
+  fallbackName: string,
+) {
+  try {
+    const response = await request();
+    const disposition = String(response.headers["content-disposition"] ?? "");
+    const fileName =
+      disposition.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
+    const url = URL.createObjectURL(response.data);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    return fileName;
+  } catch (reason) {
+    if (axios.isAxiosError(reason) && reason.response?.data instanceof Blob) {
+      const content = await reason.response.data.text();
+      try {
+        reason.response.data = JSON.parse(content);
+      } catch {
+        /* The service may return a non-JSON error. */
+      }
+    }
+    throw reason;
+  }
+}
 
 export const reportApi = {
   dashboard: (query: Query<"/api/reports/dashboard">, signal?: AbortSignal) =>
@@ -41,36 +74,21 @@ export const reportApi = {
         body,
       )
     ).data,
-  export: async (body: Schema<"ExportRequest">) => {
-    try {
-      const response = await axiosInstance.post<Blob>(
-        "/api/reports/export",
-        body,
-        { responseType: "blob" },
-      );
-      const disposition = String(response.headers["content-disposition"] ?? "");
-      const fileName =
-        disposition.match(/filename="([^"]+)"/)?.[1] ??
-        `attendance.${body.format ?? "xlsx"}`;
-      const url = URL.createObjectURL(response.data);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      return fileName;
-    } catch (reason) {
-      if (axios.isAxiosError(reason) && reason.response?.data instanceof Blob) {
-        const content = await reason.response.data.text();
-        try {
-          reason.response.data = JSON.parse(content);
-        } catch {
-          /* The service may return a non-JSON error. */
-        }
-      }
-      throw reason;
-    }
-  },
+  export: async (body: Schema<"ExportRequest">) =>
+    download(
+      () =>
+        axiosInstance.post<Blob>("/api/reports/export", body, {
+          responseType: "blob",
+        }),
+      `attendance.${body.format ?? "xlsx"}`,
+    ),
+  template: async (source: TemplateSource) =>
+    download(
+      () =>
+        axiosInstance.get<Blob>("/api/reports/templates", {
+          params: { source },
+          responseType: "blob",
+        }),
+      `${source}_template.xlsx`,
+    ),
 };

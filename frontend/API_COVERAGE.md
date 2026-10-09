@@ -22,11 +22,12 @@ All attendance features live on one page at `/`. Sign-in is the only separate ro
 | GET | `/api/reports/dashboard` | Overview |
 | GET | `/api/reports/employees` | Employee attendance |
 | GET | `/api/reports/employees/{employee_code}/days` | Employee attendance dialog |
-| GET | `/api/reports/managers` | Source records, team compliance |
+| GET | `/api/reports/managers` | Manager filter dropdowns for saved reports |
 | POST | `/api/reports` | Report controls and saved report history |
 | GET | `/api/reports` | Report controls and saved report history |
 | PATCH | `/api/reports/{report_id}/employees/{employee_code}/review` | Employee attendance dialog |
 | POST | `/api/reports/export` | Export report dialog, direct file download |
+| GET | `/api/reports/templates` | Source records upload boxes and import dialog, direct file download |
 | GET | `/api/activity` | Workspace activity |
 | GET | `/` | Backend monitoring, no user-facing settings section |
 | GET | `/health` | Backend monitoring, no user-facing settings section |

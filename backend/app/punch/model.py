@@ -219,6 +219,33 @@ class Punch:
         return int(status.split()[-1])
 
     @classmethod
+    async def bulk_update(
+        cls,
+        connection: asyncpg.Connection,
+        punch_import_id: uuid.UUID,
+        records: list[PunchRecord],
+    ) -> int:
+        if not records:
+            return 0
+        query = """
+            UPDATE punches p
+            SET first_punch = i.first_punch, last_punch = i.last_punch,
+                punch_import_id = $5, updated_at = clock_timestamp()
+            FROM unnest($1::text[], $2::date[], $3::timestamp[], $4::timestamp[])
+                AS i(employee_code, attendance_date, first_punch, last_punch)
+            WHERE p.employee_code = i.employee_code AND p.attendance_date = i.attendance_date
+        """
+        status = await connection.execute(
+            query,
+            [record.employee_code for record in records],
+            [record.attendance_date for record in records],
+            [record.first_punch for record in records],
+            [record.last_punch for record in records],
+            punch_import_id,
+        )
+        return int(status.split()[-1])
+
+    @classmethod
     async def off_roster_days(cls, records: list[PunchRecord]) -> set[tuple[str, date]]:
         if not records:
             return set()

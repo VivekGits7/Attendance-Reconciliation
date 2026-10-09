@@ -1,5 +1,6 @@
 import asyncpg
 import httpx
+import pytest
 
 from tests.factories import (
     CSV_TYPE,
@@ -16,6 +17,7 @@ from tests.factories import (
     save_roster,
     seed_week,
     sheet,
+    week_params,
 )
 
 Files = dict[str, tuple[str, bytes, str]]
@@ -79,7 +81,7 @@ class TestPreview:
         ]
         assert date.fromisoformat(data["date_from"]) == MONDAY
 
-    async def test_preview_shows_conflicts_and_blocks_import(
+    async def test_preview_shows_saved_and_incoming_times_for_updates(
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         await seed_week(client, auth_headers)
@@ -88,7 +90,8 @@ class TestPreview:
 
         data = (await preview(client, auth_headers, files)).json()["data"]
 
-        assert data["can_import"] is False
+        assert data["can_import"] is True
+        assert data["to_update"] == 1
         assert data["conflicts"] == [
             {
                 "employee_code": "10001",
@@ -163,6 +166,97 @@ class TestPreview:
 
 
 class TestImport:
+    async def test_reimport_restores_missing_days_and_updates_attendance(
+        self,
+        client: httpx.AsyncClient,
+        auth_headers: dict,
+        db_conn: asyncpg.Connection,
+    ) -> None:
+        await save_roster(client, auth_headers)
+        files = sheet(punch_file(default_punches()), "punches.xlsx")
+        original = await client.post("/api/punches/imports", files=files, headers=auth_headers)
+        assert original.status_code == 201
+        await db_conn.execute(
+            "DELETE FROM punches WHERE employee_code = $1 AND attendance_date = $2",
+            "10001",
+            MONDAY,
+        )
+
+        before = await client.get(
+            "/api/reports/employees/10001/days", params=week_params(), headers=auth_headers
+        )
+        assert before.json()["data"]["days"][0]["status"] == "absent"
+        checked = (await preview(client, auth_headers, files)).json()["data"]
+        assert checked["duplicate_file"] is True
+        assert checked["can_import"] is True
+        assert checked["to_add"] == 1
+        assert checked["to_skip"] == 8
+
+        restored = await client.post("/api/punches/imports", files=files, headers=auth_headers)
+
+        assert restored.status_code == 200
+        data = restored.json()["data"]
+        assert data["duplicate"] is True
+        assert data["punch_import_id"] == original.json()["data"]["punch_import_id"]
+        assert data["added"] == 1
+        assert data["skipped"] == 8
+        assert "1 missing records restored" in restored.json()["message"]
+        assert await db_conn.fetchval("SELECT count(*) FROM punch_imports") == 1
+        assert await db_conn.fetchval("SELECT count(*) FROM punches") == 9
+        after = await client.get(
+            "/api/reports/employees/10001/days", params=week_params(), headers=auth_headers
+        )
+        assert after.json()["data"]["days"][0]["status"] == "present"
+        repeated = await client.post("/api/punches/imports", files=files, headers=auth_headers)
+        assert repeated.json()["data"]["added"] == 0
+        assert repeated.json()["data"]["skipped"] == 9
+        checked_again = (await preview(client, auth_headers, files)).json()["data"]
+        assert checked_again["can_import"] is False
+        assert checked_again["to_add"] == 0
+
+    @pytest.mark.parametrize("missing_day", [False, True])
+    async def test_reimport_updates_changed_times_and_restores_missing_days(
+        self,
+        client: httpx.AsyncClient,
+        auth_headers: dict,
+        db_conn: asyncpg.Connection,
+        missing_day: bool,
+    ) -> None:
+        await save_roster(client, auth_headers)
+        files = sheet(punch_file(default_punches()), "punches.xlsx")
+        original = await client.post("/api/punches/imports", files=files, headers=auth_headers)
+        assert original.status_code == 201
+        await db_conn.execute(
+            "UPDATE punches SET first_punch = first_punch - INTERVAL '1 hour' "
+            "WHERE employee_code = $1 AND attendance_date = $2",
+            "10001",
+            MONDAY,
+        )
+        if missing_day:
+            await db_conn.execute("DELETE FROM punches WHERE employee_code = $1", "10005")
+
+        checked = (await preview(client, auth_headers, files)).json()["data"]
+        assert checked["duplicate_file"] is True
+        assert checked["can_import"] is True
+        assert checked["to_update"] == 1
+        assert len(checked["conflicts"]) == 1
+        response = await client.post("/api/punches/imports", files=files, headers=auth_headers)
+
+        assert response.status_code == 200
+        assert response.json()["data"]["updated"] == 1
+        assert response.json()["data"]["added"] == int(missing_day)
+        assert response.json()["data"]["skipped"] == (7 if missing_day else 8)
+        assert await db_conn.fetchval("SELECT count(*) FROM punches") == 9
+        assert await db_conn.fetchval("SELECT count(*) FROM punch_imports") == 1
+        first = await db_conn.fetchval(
+            "SELECT first_punch FROM punches WHERE employee_code = $1 AND attendance_date = $2",
+            "10001",
+            MONDAY,
+        )
+        assert first.hour == 9
+        activity = await client.get("/api/activity", headers=auth_headers)
+        assert activity.json()["data"][0]["details"]["updated"] == 1
+
     async def test_imports_rows_and_records_audit(
         self,
         client: httpx.AsyncClient,
@@ -219,27 +313,62 @@ class TestImport:
         assert response.json()["data"]["added"] == 1
         assert response.json()["data"]["skipped"] == 2
 
-    async def test_conflicting_file_returns_409_and_keeps_audit(
+    async def test_corrected_file_updates_adds_and_preserves_other_days(
         self,
         client: httpx.AsyncClient,
         auth_headers: dict,
         db_conn: asyncpg.Connection,
     ) -> None:
         await seed_week(client, auth_headers)
-        rows = [punch_row(10001, MONDAY, "07:00:00", "18:10:00"), punch_row(10003, TUESDAY)]
+        previous = await db_conn.fetchrow(
+            "SELECT * FROM punches WHERE employee_code = $1 AND attendance_date = $2",
+            "10001",
+            MONDAY,
+        )
+        rows = [
+            punch_row(10001, MONDAY, "07:00:00", None),
+            punch_row(10003, TUESDAY),
+            default_punches()[2],
+        ]
 
         response = await import_punches(client, auth_headers, rows=rows, file_name="conflict.xlsx")
 
-        assert response.status_code == 409
-        assert "Run the preview again" in response.json()["error"]["message"]
-        assert (
-            await db_conn.fetchval("SELECT count(*) FROM punches WHERE employee_code = '10003'")
-            == 0
+        assert response.status_code == 201
+        assert response.json()["data"]["added"] == 1
+        assert response.json()["data"]["updated"] == 1
+        assert response.json()["data"]["skipped"] == 1
+        assert await db_conn.fetchval("SELECT count(*) FROM punches") == 10
+        corrected = await db_conn.fetchrow(
+            "SELECT * FROM punches WHERE employee_code = $1 AND attendance_date = $2",
+            "10001",
+            MONDAY,
         )
-        blocked = await db_conn.fetchrow(
-            "SELECT details FROM audit_events WHERE action = 'punch_import_blocked'"
+        assert corrected["punch_id"] == previous["punch_id"]
+        assert corrected["created_at"] == previous["created_at"]
+        assert corrected["updated_at"] > previous["updated_at"]
+        assert corrected["first_punch"].hour == 7
+        assert corrected["last_punch"] is None
+        assert str(corrected["punch_import_id"]) == response.json()["data"]["punch_import_id"]
+        daily = await client.get(
+            "/api/reports/employees/10001/days", params=week_params(), headers=auth_headers
         )
-        assert '"conflicts": 1' in blocked["details"]
+        assert daily.json()["data"]["days"][0]["status"] == "present"
+
+    async def test_invalid_correction_leaves_all_saved_days_unchanged(
+        self, client: httpx.AsyncClient, auth_headers: dict, db_conn: asyncpg.Connection
+    ) -> None:
+        await seed_week(client, auth_headers)
+        before = await db_conn.fetch("SELECT * FROM punches ORDER BY punch_id")
+        rows = [
+            punch_row(10001, MONDAY, "07:00:00", "18:00:00"),
+            punch_row(10003, TUESDAY, None, None),
+        ]
+
+        response = await import_punches(client, auth_headers, rows=rows, file_name="invalid.xlsx")
+
+        assert response.status_code == 400
+        assert await db_conn.fetch("SELECT * FROM punches ORDER BY punch_id") == before
+        assert await db_conn.fetchval("SELECT count(*) FROM punch_imports") == 1
 
     async def test_file_with_errors_is_rejected(
         self, client: httpx.AsyncClient, auth_headers: dict

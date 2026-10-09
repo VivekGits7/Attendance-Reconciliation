@@ -133,6 +133,7 @@ class TestPlanImport:
         plan = plan_import(existing, records)
 
         assert [record.employee_code for record in plan.to_add] == ["1"]
+        assert [record.employee_code for record in plan.to_update] == ["3"]
         assert plan.skipped == 1
         assert len(plan.conflicts) == 1
         conflict = plan.conflicts[0]

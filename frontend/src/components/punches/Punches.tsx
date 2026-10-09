@@ -1,11 +1,17 @@
 import { punchApi } from "@/components/punches/Punchesapi";
-import { ResourceList } from "@/components/ui/resourceList";
+import { useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { ResourceList, usePinnedFilter } from "@/components/ui/resourceList";
 import { TabView } from "@/components/ui/tabs";
 import { display } from "@/utils/format";
 
 export default function Punches({ revision = 0 }: { revision?: number }) {
+  const [tab, setTab] = useState("records");
+  const pinRecords = usePinnedFilter("punches");
   return (
     <TabView
+      value={tab}
+      onChange={setTab}
       tabs={[
         {
           value: "records",
@@ -58,6 +64,22 @@ export default function Punches({ revision = 0 }: { revision?: number }) {
                 { key: "created_at", title: "Imported" },
               ]}
               rowKey={(row) => row.punch_import_id}
+              actions={(row) => (
+                <button
+                  type="button"
+                  className="inline-link history-link"
+                  onClick={() => {
+                    pinRecords(
+                      "punch_import_id",
+                      row.punch_import_id,
+                      `records from ${row.file_name}`,
+                    );
+                    setTab("records");
+                  }}
+                >
+                  View records <ArrowRight size={14} />
+                </button>
+              )}
             />
           ),
         },

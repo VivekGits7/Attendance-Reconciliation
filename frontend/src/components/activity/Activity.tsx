@@ -44,7 +44,7 @@ export default function Activity({ revision = 0 }: { revision?: number }) {
   return (
     <section id="activity" className="activity-section">
       <div className="section-heading">
-        <div>
+        <div className="heading-inline">
           <h2 className="flex items-center gap-2">
             <History size={18} className="text-primary" /> Workspace activity
           </h2>

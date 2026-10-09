@@ -5,6 +5,8 @@ from app.common.enums import OFFICE_WEEKDAYS, Weekday
 from app.common.spreadsheet import (
     FileIssue,
     IssueCollector,
+    SheetTemplate,
+    TemplateColumn,
     cell_text,
     clean_name,
     data_rows,
@@ -199,3 +201,58 @@ def plan_changes(baseline: list[RosterRow], incoming: list[RosterRow]) -> Roster
 
 def manager_count(employees: list[RosterRow]) -> int:
     return len({employee.manager_name for employee in employees if employee.manager_name})
+
+
+OFFICE_DAY = "Yes"
+OFFICE_DAY_GUIDE = "Yes on days this person comes to office, leave blank on other days."
+
+ROSTER_TEMPLATE = SheetTemplate(
+    sheet_title="Roster",
+    file_name="roster_template.xlsx",
+    columns=(
+        TemplateColumn(
+            RosterColumn.EMP_CODE.value,
+            "Required. The employee code exactly as it appears in the access-card export.",
+            12,
+        ),
+        TemplateColumn(RosterColumn.NAME.value, "Required. The employee's full name.", 24),
+        TemplateColumn(
+            RosterColumn.MANAGER_NAME.value,
+            "Optional. Their reporting manager. Leave blank and they show as unassigned.",
+            24,
+        ),
+        TemplateColumn(RosterColumn.BASE_LOCATION.value, "The city the employee is based in.", 16),
+        TemplateColumn(RosterColumn.OFFICE_LOCATION.value, "The office they attend.", 18),
+        *(
+            TemplateColumn(column.value, OFFICE_DAY_GUIDE, 12, (OFFICE_DAY,))
+            for column in DAY_COLUMNS
+        ),
+    ),
+    samples=(
+        (
+            "10001",
+            "Ananya Sen",
+            "Sourav Mitra",
+            "Kolkata",
+            "Kolkata Office",
+            "Yes",
+            "",
+            "Yes",
+            "",
+            "Yes",
+        ),
+        (
+            "10002",
+            "Rahul Das",
+            "Sourav Mitra",
+            "Kolkata",
+            "Kolkata Office",
+            "",
+            "Yes",
+            "",
+            "Yes",
+            "",
+        ),
+        ("10003", "Priya Bose", "", "Kolkata", "Kolkata Office", "Yes", "Yes", "Yes", "Yes", "Yes"),
+    ),
+)

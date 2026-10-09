@@ -7,7 +7,6 @@ from app.auth import User, get_current_user
 from app.common import (
     COMMON_ERROR_RESPONSES,
     BadRequestResponse,
-    ConflictResponse,
     PayloadTooLargeResponse,
     SortOrder,
 )
@@ -67,6 +66,8 @@ async def preview_punch_file(
     - columns are EmployeeCode, EmployeeName, Cardno, AttDate, FirstPunch, EndPunch
     - csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00
     - needs at least one saved roster version
+    - previously imported files can be approved again when punches are missing
+    - changed saved times are listed in conflicts as before and after values for approval
     - files above the import size limit are rejected with 413
     """
     try:
@@ -87,12 +88,8 @@ async def preview_punch_file(
     responses={
         **COMMON_ERROR_RESPONSES,
         **FILE_ERROR_RESPONSES,
-        200: {"model": PunchImportResponse, "description": "File was imported before"},
+        200: {"model": PunchImportResponse, "description": "Existing import verified or repaired"},
         201: {"model": PunchImportResponse, "description": "Punches imported"},
-        409: {
-            "model": ConflictResponse,
-            "description": "Saved punches changed since the preview",
-        },
     },
 )
 @limiter.limit("10/minute")
@@ -108,17 +105,31 @@ async def create_punch_import(
     - **file**: access card file, required, xlsx or csv, sent as multipart form data
     - identical days already saved are skipped
     - returns 200 with duplicate true when this exact file was imported before
-    - returns 409 when any saved day would get different times
+    - reimport restores missing days under the original import and skips identical days
+    - changed times replace the saved record for the same employee code and date
+    - days absent from the uploaded file are retained
+    - added, updated, and skipped counts describe this request
     """
     try:
         result, created = await import_punches(current_user, file)
         if not created:
             response.status_code = status.HTTP_200_OK
-        message = (
-            f"{result.added} new records saved, {result.skipped} identical records skipped"
-            if created
-            else "This file was already imported, nothing changed"
-        )
+        if result.updated:
+            message = (
+                f"{result.added} new records saved, {result.updated} existing records updated, "
+                f"{result.skipped} identical records skipped"
+            )
+        elif created:
+            message = (
+                f"{result.added} new records saved, {result.skipped} identical records skipped"
+            )
+        elif result.added:
+            message = (
+                f"{result.added} missing records restored, "
+                f"{result.skipped} identical records skipped"
+            )
+        else:
+            message = "This file was already imported, nothing changed"
         return PunchImportResponse(success=True, message=message, data=result)
     except (HTTPException, AppException):
         raise

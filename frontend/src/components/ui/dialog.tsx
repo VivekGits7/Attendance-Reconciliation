@@ -19,7 +19,13 @@ export function Modal({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/45" />
-        <Dialog.Content className="workspace-modal fixed inset-x-3 top-[5vh] z-50 mx-auto max-h-[90vh] max-w-5xl overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-xl focus:outline-none sm:p-7">
+        <Dialog.Content
+          onEscapeKeyDown={(event) => {
+            if (document.querySelector("[data-popover]"))
+              event.preventDefault();
+          }}
+          className="workspace-modal fixed inset-x-3 top-[5vh] z-50 mx-auto max-h-[90vh] max-w-5xl overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-xl focus:outline-none sm:p-7"
+        >
           <div className="mb-6 pr-12">
             <Dialog.Title className="text-xl font-semibold">
               {title}

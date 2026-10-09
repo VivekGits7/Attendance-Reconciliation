@@ -9,12 +9,15 @@ from openpyxl import load_workbook
 from app.common.dates import last_complete_week, local_today
 from app.report.utils import EMPLOYEE_HEADERS
 from tests.factories import (
+    PUNCH_HEADERS,
+    ROSTER_HEADERS,
     TUESDAY,
     XLSX_TYPE,
     import_punches,
     punch_row,
     save_roster,
     seed_week,
+    sheet,
     week_params,
 )
 
@@ -549,3 +552,108 @@ class TestExport:
 
         assert response.status_code == 400
         assert response.json()["success"] is False
+
+
+def filled_template(content: bytes) -> bytes:
+    workbook = load_workbook(io.BytesIO(content))
+    upload = workbook.worksheets[0]
+    examples = list(upload.iter_rows(min_row=2, values_only=True))
+    for code, *rest in examples:
+        upload.append([code.removeprefix("e.g. "), *rest])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+async def download_template(
+    client: httpx.AsyncClient, headers: dict, source: str
+) -> httpx.Response:
+    return await client.get("/api/reports/templates", params={"source": source}, headers=headers)
+
+
+class TestImportTemplate:
+    async def test_roster_template_shows_example_rows_under_the_header(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await download_template(client, auth_headers, "roster")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == XLSX_TYPE
+        assert response.headers["content-disposition"] == (
+            'attachment; filename="roster_template.xlsx"'
+        )
+        workbook = load_workbook(io.BytesIO(response.content))
+        assert workbook.sheetnames == ["Roster", "How to fill"]
+        upload = workbook["Roster"]
+        assert [cell.value for cell in upload[1]] == ROSTER_HEADERS
+        assert upload.max_row == 4
+        assert all(str(row[0].value).startswith("e.g. ") for row in upload.iter_rows(min_row=2))
+
+    async def test_punch_template_headers_match_the_import(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await download_template(client, auth_headers, "punches")
+
+        assert response.status_code == 200
+        assert response.headers["content-disposition"] == (
+            'attachment; filename="access_card_records_template.xlsx"'
+        )
+        workbook = load_workbook(io.BytesIO(response.content))
+        assert workbook.sheetnames == ["Card records", "How to fill"]
+        assert [cell.value for cell in workbook["Card records"][1]] == PUNCH_HEADERS
+        assert workbook["Card records"]["A2"].value == "e.g. 10001"
+
+    async def test_filled_templates_pass_the_real_imports(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        roster = filled_template((await download_template(client, auth_headers, "roster")).content)
+        punches = filled_template(
+            (await download_template(client, auth_headers, "punches")).content
+        )
+
+        saved = await client.post(
+            "/api/roster/versions",
+            data={"effective_from": "2026-09-01"},
+            files=sheet(roster, "roster_template.xlsx"),
+            headers=auth_headers,
+        )
+        preview = await client.post(
+            "/api/punches/imports/preview",
+            files=sheet(punches, "access_card_records_template.xlsx"),
+            headers=auth_headers,
+        )
+
+        assert saved.status_code == 201
+        assert saved.json()["data"]["employee_count"] == 3
+        assert preview.status_code == 200
+        data = preview.json()["data"]
+        assert data["can_import"] is True
+        assert data["error_count"] == 0
+        assert data["source_rows"] == 3
+
+    async def test_untouched_template_imports_nothing(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        roster = (await download_template(client, auth_headers, "roster")).content
+
+        response = await client.post(
+            "/api/roster/versions",
+            data={"effective_from": "2026-09-01"},
+            files=sheet(roster, "roster_template.xlsx"),
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"]["message"] == "The roster has no employee records"
+
+    async def test_unknown_source_returns_422(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await download_template(client, auth_headers, "payroll")
+
+        assert response.status_code == 422
+
+    async def test_requires_sign_in(self, client: httpx.AsyncClient) -> None:
+        response = await download_template(client, {}, "roster")
+
+        assert response.status_code == 401

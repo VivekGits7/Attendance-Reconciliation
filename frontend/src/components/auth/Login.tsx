@@ -28,9 +28,6 @@ export default function Login() {
     <main className="login-page">
       <section className="login-story">
         <div className="brand">
-          <span className="brand-mark">
-            <CalendarCheck2 size={23} />
-          </span>
           <span>
             TCG <strong>Digital</strong>
           </span>

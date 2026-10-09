@@ -14,7 +14,13 @@ from app.common.spreadsheet import CSV_CONTENT_TYPE, XLSX_CONTENT_TYPE
 from app.error import AppException, DatabaseException, validate_uuid
 from app.limiter import limiter
 from app.logger import get_logger
-from app.report.enums import Finding, ManagerSortBy, ReportEmployeeSortBy, SavedReportSortBy
+from app.report.enums import (
+    Finding,
+    ImportSource,
+    ManagerSortBy,
+    ReportEmployeeSortBy,
+    SavedReportSortBy,
+)
 from app.report.schemas import (
     DashboardResponse,
     EmployeeDaysResponse,
@@ -32,6 +38,7 @@ from app.report.service import (
     employee_days,
     employee_rows,
     export_report,
+    import_template,
     list_saved_reports,
     manager_rows,
     save_report,
@@ -439,3 +446,56 @@ async def post_export(
     except Exception as error:
         logger.error("Report export failed: %s", error)
         raise DatabaseException() from error
+
+
+@router.get(
+    "/templates",
+    response_class=Response,
+    summary="Download an import template",
+    responses={
+        **COMMON_ERROR_RESPONSES,
+        200: {
+            "description": "Empty Excel template sent as a download",
+            "content": {XLSX_CONTENT_TYPE: EXPORT_FILE_SCHEMA},
+            "headers": {
+                "Content-Disposition": {
+                    "description": "Attachment header with the template file name",
+                    "schema": {
+                        "type": "string",
+                        "example": 'attachment; filename="roster_template.xlsx"',
+                    },
+                }
+            },
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def get_import_template(
+    request: Request,
+    source: ImportSource = Query(..., description="Which template to download"),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """
+    Download the Excel template for a roster or access-card upload.
+
+    - **source**: required, either roster or punches
+    - the first sheet is the empty upload sheet with the exact column headers the import expects
+    - an Example rows sheet shows filled sample rows, and a How to fill sheet explains every column
+    - roster office day columns only accept Yes or blank
+    - the file name comes back in the Content-Disposition header
+    """
+    try:
+        template = import_template(source)
+        return Response(
+            content=template.data,
+            media_type=template.content_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="{template.file_name}"',
+                "Cache-Control": "no-store",
+            },
+        )
+    except (HTTPException, AppException):
+        raise
+    except Exception as error:
+        logger.error("Import template build failed: %s", error)
+        raise HTTPException(status_code=500, detail="Internal server error") from error

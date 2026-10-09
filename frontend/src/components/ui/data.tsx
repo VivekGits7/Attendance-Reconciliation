@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Modal } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui/primitives";
 import { display, label } from "@/utils/format";
@@ -84,7 +83,6 @@ export function DataTable<T extends object>({
   actions?: (row: T) => ReactNode;
   emptyMessage?: string;
 }) {
-  const [selected, setSelected] = useState<T | null>(null);
   if (!rows.length) return <Empty message={emptyMessage} />;
   return (
     <>
@@ -101,9 +99,11 @@ export function DataTable<T extends object>({
                   {column.title ?? label(column.key)}
                 </th>
               ))}
-              <th scope="col" className="px-4 py-3">
-                <span className="sr-only">Actions</span>
-              </th>
+              {actions && (
+                <th scope="col" className="px-4 py-3">
+                  <span className="sr-only">Actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -116,29 +116,18 @@ export function DataTable<T extends object>({
                       : display(row[column.key])}
                   </td>
                 ))}
-                <td className="px-3 py-2">
-                  <div className="flex items-center gap-2 whitespace-nowrap">
-                    {actions?.(row)}
-                    <Button variant="ghost" onClick={() => setSelected(row)}>
-                      Details
-                    </Button>
-                  </div>
-                </td>
+                {actions && (
+                  <td className="px-3 py-2">
+                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                      {actions(row)}
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <Modal
-        open={selected !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
-        title="Record details"
-        description="All the information stored for this record."
-      >
-        {selected && <RecordDetails value={selected} />}
-      </Modal>
     </>
   );
 }

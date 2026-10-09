@@ -115,6 +115,19 @@ class TestHeaders:
 
         assert "Emp Code" in error.value.detail
 
+    def test_data_rows_skip_template_example_rows(self) -> None:
+        rows = [
+            ("Code", "Name"),
+            ("e.g. 10001", "Sample"),
+            ("E.G. 10002", "Sample"),
+            ("10003", "Real"),
+        ]
+
+        records = data_rows(rows, 0)
+
+        assert [record.cells[0] for record in records] == ["10003"]
+        assert records[0].number == 4
+
     def test_data_rows_skip_blank_lines_and_keep_row_numbers(self) -> None:
         rows = [("h",), ("a",), (None,), ("",), ("b",)]
 

@@ -1,14 +1,18 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
+import { useAutoFilters } from "@/hooks/useAutoFilters";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ErrorNotice, Field, Input, Select } from "@/components/ui/primitives";
-import { rosterApi } from "@/components/roster/Rosterapi";
-import { reportApi } from "@/components/reports/Reportsapi";
-import { errorMessage } from "@/redux/axios";
+import { ErrorNotice, Input } from "@/components/ui/primitives";
+import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
+import { ManagerInput } from "@/components/ui/ManagerInput";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { contract } from "@/types/contract";
 import { queryFor } from "@/utils/api";
 import { label } from "@/utils/format";
+import { cn } from "@/utils/cn";
 import type { FilterValues, GetPath } from "@/types/contracts";
+
+export { ManagerInput } from "@/components/ui/ManagerInput";
 
 export function defaults(
   path: GetPath,
@@ -23,6 +27,10 @@ export function defaults(
     ...initial,
   };
 }
+type FilterField = NonNullable<
+  (typeof contract)[keyof typeof contract]["filters"]
+>[number];
+
 export function FilterPanel({
   path,
   value,
@@ -32,16 +40,15 @@ export function FilterPanel({
   value: FilterValues;
   onChange: (value: FilterValues) => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  const [error, setError] = useState("");
-  const key = JSON.stringify(value);
-  useEffect(() => {
-    setDraft(value);
-    setError("");
-  }, [key]);
+  const {
+    draft,
+    error,
+    update,
+    updateField: set,
+  } = useAutoFilters(value, onChange, (next) => {
+    queryFor(path, next);
+  });
   const fields = contract[`GET ${path}`]?.filters ?? [];
-  const set = (name: string, input: string) =>
-    setDraft((previous) => ({ ...previous, [name]: input }));
   const inputFor = (name: string) => {
     const field = fields.find((item) => item.name === name)!;
     if (name === "manager_name")
@@ -52,39 +59,37 @@ export function FilterPanel({
           scope={draft}
         />
       );
-    if (field.options || field.type === "boolean")
+    if (field.format === "date")
       return (
-        <Select
+        <DatePicker
+          ariaLabel={label(name)}
           value={draft[name] ?? ""}
-          onChange={(event) => set(name, event.target.value)}
-        >
-          <option value="">All / default</option>
-          {field.type === "boolean" ? (
-            <>
-              <option value="true">Yes</option>
-              <option value="false">No</option>
-            </>
-          ) : (
-            field.options?.map((option) => (
-              <option key={option} value={option}>
-                {label(option)}
-              </option>
-            ))
-          )}
-        </Select>
+          min={name === "date_to" ? draft.date_from : undefined}
+          max={name === "date_from" ? draft.date_to : undefined}
+          range={
+            "date_from" in draft || "date_to" in draft
+              ? [draft.date_from, draft.date_to]
+              : undefined
+          }
+          placeholder="Any date"
+          onChange={(input) => set(name, input)}
+        />
+      );
+    if (field.options || field.type === "boolean" || name === "limit")
+      return (
+        <Dropdown
+          ariaLabel={fieldLabel(name)}
+          value={draft[name] ?? ""}
+          onChange={(input) => set(name, input)}
+          options={optionsFor(field, draft[name])}
+        />
       );
     return (
       <Input
         className={name === "search" ? "pl-9" : undefined}
         value={draft[name] ?? ""}
-        onChange={(event) => set(name, event.target.value)}
-        type={
-          field.format === "date"
-            ? "date"
-            : field.type === "integer"
-              ? "number"
-              : "text"
-        }
+        onChange={(event) => set(name, event.target.value, true)}
+        type={field.type === "integer" ? "number" : "text"}
         min={field.min}
         max={field.max}
         minLength={field.minLength}
@@ -101,23 +106,18 @@ export function FilterPanel({
   };
   const primary = fields.filter((field) => field.name === "search");
   const advanced = fields.filter(
-    (field) => field.name !== "search" && field.name !== "offset",
+    (field) =>
+      field.name !== "search" &&
+      field.name !== "offset" &&
+      field.format !== "uuid",
   );
+  const pinned = fields.filter(
+    (field) => field.format === "uuid" && draft[field.name],
+  );
+  const [showFilters, setShowFilters] = useState(false);
+  const filtersId = useId();
   return (
-    <form
-      className="resource-filters"
-      onSubmit={(event) => {
-        event.preventDefault();
-        try {
-          const next = { ...draft, offset: "0" };
-          queryFor(path, next);
-          setError("");
-          onChange(next);
-        } catch (reason) {
-          setError(errorMessage(reason));
-        }
-      }}
-    >
+    <div className="resource-filters">
       <div className="resource-filter-toolbar">
         {primary.map((field) => (
           <label className="search-control" key={field.name}>
@@ -127,134 +127,109 @@ export function FilterPanel({
           </label>
         ))}
         {advanced.length > 0 && (
-          <details className="resource-more-filters">
-            <summary>
-              <SlidersHorizontal size={15} /> Filters & sorting
-            </summary>
-            <div className="resource-filter-fields">
-              {advanced.map((field) => (
-                <Field
-                  key={field.name}
-                  label={
-                    field.name === "limit" ? "Rows per page" : label(field.name)
-                  }
-                >
-                  {inputFor(field.name)}
-                </Field>
-              ))}
-            </div>
-          </details>
+          <button
+            type="button"
+            className={cn("table-filters-toggle", showFilters && "active")}
+            aria-expanded={showFilters}
+            aria-controls={filtersId}
+            onClick={() => setShowFilters(!showFilters)}
+          >
+            <SlidersHorizontal size={15} /> Filters & sorting
+          </button>
         )}
-        <Button type="submit" variant="secondary">
-          Apply
-        </Button>
         <Button
           variant="ghost"
+          className="resource-reset"
           onClick={() => {
             const next = defaults(
               path,
-              Object.fromEntries(fields.map((field) => [field.name, ""])),
+              Object.fromEntries(
+                fields.flatMap((field) => [
+                  [field.name, ""],
+                  [`${field.name}${PINNED_LABEL}`, ""],
+                ]),
+              ),
             );
             for (const field of fields)
               if (field.default !== undefined)
                 next[field.name] = String(field.default);
-            setDraft(next);
-            setError("");
-            onChange(next);
+            update(next);
           }}
         >
           Reset
         </Button>
+        {showFilters && advanced.length > 0 && (
+          <div id={filtersId} className="resource-filter-fields">
+            {advanced.map((field) => (
+              <label key={field.name}>
+                {fieldLabel(field.name)}
+                {inputFor(field.name)}
+              </label>
+            ))}
+          </div>
+        )}
       </div>
+      {pinned.map((field) => (
+        <div key={field.name} className="pinned-filter" role="status">
+          <span>
+            {draft[`${field.name}${PINNED_LABEL}`]
+              ? `Showing ${draft[`${field.name}${PINNED_LABEL}`]}`
+              : `Filtered to one ${label(field.name).replace(/ Id$/, "").toLowerCase()}`}
+          </span>
+          <button
+            type="button"
+            className="inline-link"
+            onClick={() =>
+              update({
+                ...draft,
+                [field.name]: "",
+                [`${field.name}${PINNED_LABEL}`]: "",
+                offset: "0",
+              })
+            }
+          >
+            Clear
+          </button>
+        </div>
+      ))}
       {error && <ErrorNotice error={error} />}
-    </form>
+    </div>
   );
 }
 
-export function ManagerInput({
-  value,
-  onChange,
-  scope = {},
-  compact = false,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  scope?: FilterValues;
-  compact?: boolean;
-}) {
-  const id = useId();
-  const [names, setNames] = useState<string[]>([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const key = JSON.stringify({
-    value,
-    as_of: scope.as_of,
-    date_from: scope.date_from,
-    date_to: scope.date_to,
-    report_id: scope.report_id,
-  });
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const search = value || undefined;
-        if (scope.report_id) {
-          const response = await reportApi.managers(
-            { report_id: scope.report_id, search, limit: 100, offset: 0 },
-            controller.signal,
-          );
-          if (!controller.signal.aborted)
-            setNames(response.data.map((row) => row.manager_name));
-        } else {
-          const period =
-            scope.date_from && scope.date_to
-              ? { date_from: scope.date_from, date_to: scope.date_to }
-              : { as_of: scope.as_of || undefined };
-          const response = await rosterApi.managers(
-            { ...period, search, limit: 100, offset: 0 },
-            controller.signal,
-          );
-          if (!controller.signal.aborted)
-            setNames(response.data.map((row) => row.manager_name));
-        }
-      } catch (reason) {
-        if (!controller.signal.aborted) setError(errorMessage(reason));
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [key]);
-  return (
-    <div>
-      <Input
-        list={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={
-          compact ? "All reporting managers" : "Search manager names…"
-        }
-        autoComplete="off"
-        maxLength={200}
-      />
-      <datalist id={id}>
-        {names.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-      {(!compact || error) && (
-        <span className="mt-1 block text-xs font-normal text-muted-foreground">
-          {loading
-            ? "Finding managers…"
-            : error ||
-              "Type part of a name, then select a manager. Unassigned includes blank managers."}
-        </span>
-      )}
-    </div>
-  );
+const ROW_OPTIONS = [10, 25, 50, 100];
+export const PINNED_LABEL = "_label";
+const fieldLabel = (name: string) =>
+  name === "limit" ? "Rows per page" : label(name);
+
+function optionsFor(field: FilterField, current?: string): DropdownOption[] {
+  if (field.name === "limit") {
+    const values = ROW_OPTIONS.filter(
+      (value) => field.max == null || value <= field.max,
+    ).map(String);
+    if (current && !values.includes(current)) values.unshift(current);
+    return values
+      .sort((a, b) => Number(a) - Number(b))
+      .map((value) => ({ value, label: value }));
+  }
+  const empty =
+    field.default !== undefined
+      ? []
+      : [
+          {
+            value: "",
+            label: field.name.startsWith("sort_") ? "Default" : "All",
+          },
+        ];
+  const choices =
+    field.type === "boolean"
+      ? [
+          { value: "true", label: "Yes" },
+          { value: "false", label: "No" },
+        ]
+      : (field.options ?? []).map((option) => ({
+          value: String(option),
+          label: label(String(option)),
+        }));
+  return [...empty, ...choices];
 }

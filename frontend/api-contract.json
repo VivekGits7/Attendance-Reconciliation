@@ -972,7 +972,7 @@
           "Punches"
         ],
         "summary": "Preview an access card file",
-        "description": "Parse an access card file and check it against saved punches and the roster. Nothing is saved.\n\n- **file**: access card file, required, xlsx or csv, sent as multipart form data\n- columns are EmployeeCode, EmployeeName, Cardno, AttDate, FirstPunch, EndPunch\n- csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00\n- needs at least one saved roster version\n- files above the import size limit are rejected with 413",
+        "description": "Parse an access card file and check it against saved punches and the roster. Nothing is saved.\n\n- **file**: access card file, required, xlsx or csv, sent as multipart form data\n- columns are EmployeeCode, EmployeeName, Cardno, AttDate, FirstPunch, EndPunch\n- csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00\n- needs at least one saved roster version\n- previously imported files can be approved again when punches are missing\n- changed saved times are listed in conflicts as before and after values for approval\n- files above the import size limit are rejected with 413",
         "operationId": "preview_punch_file_api_punches_imports_preview_post",
         "requestBody": {
           "content": {
@@ -1069,7 +1069,7 @@
           "Punches"
         ],
         "summary": "Import an access card file",
-        "description": "Import an access card file. The whole file is saved or nothing is.\n\n- **file**: access card file, required, xlsx or csv, sent as multipart form data\n- identical days already saved are skipped\n- returns 200 with duplicate true when this exact file was imported before\n- returns 409 when any saved day would get different times",
+        "description": "Import an access card file. The whole file is saved or nothing is.\n\n- **file**: access card file, required, xlsx or csv, sent as multipart form data\n- identical days already saved are skipped\n- returns 200 with duplicate true when this exact file was imported before\n- reimport restores missing days under the original import and skips identical days\n- changed times replace the saved record for the same employee code and date\n- days absent from the uploaded file are retained\n- added, updated, and skipped counts describe this request",
         "operationId": "create_punch_import_api_punches_imports_post",
         "security": [
           {
@@ -1158,21 +1158,11 @@
             }
           },
           "200": {
-            "description": "File was imported before",
+            "description": "Existing import verified or repaired",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PunchImportResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Saved punches changed since the preview",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConflictResponse"
                 }
               }
             }
@@ -3502,6 +3492,95 @@
         ]
       }
     },
+    "/api/reports/templates": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Download an import template",
+        "description": "Download the Excel template for a roster or access-card upload.\n\n- **source**: required, either roster or punches\n- the first sheet is the empty upload sheet with the exact column headers the import expects\n- an Example rows sheet shows filled sample rows, and a How to fill sheet explains every column\n- roster office day columns only accept Yes or blank\n- the file name comes back in the Content-Disposition header",
+        "operationId": "get_import_template_api_reports_templates_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImportSource",
+              "description": "Which template to download"
+            },
+            "description": "Which template to download"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Empty Excel template sent as a download",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment header with the template file name",
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=\"roster_template.xlsx\""
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/activity": {
       "get": {
         "tags": [
@@ -3909,6 +3988,21 @@
               1889
             ]
           },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated",
+            "description": "Punch days updated",
+            "examples": [
+              0
+            ]
+          },
           "skipped": {
             "anyOf": [
               {
@@ -4253,7 +4347,8 @@
                 "date_from": "2026-09-01",
                 "date_to": "2026-09-25",
                 "file_name": "Access_Card_Data.xlsx",
-                "skipped": 0
+                "skipped": 0,
+                "updated": 0
               },
               "entity_id": "1c6d0f9e-5b1a-4c55-9a43-6c1f1e2d7b10",
               "entity_type": "punch_import"
@@ -5483,6 +5578,14 @@
         ],
         "title": "HolidaySortBy"
       },
+      "ImportSource": {
+        "type": "string",
+        "enum": [
+          "roster",
+          "punches"
+        ],
+        "title": "ImportSource"
+      },
       "InternalServerErrorResponse": {
         "properties": {
           "success": {
@@ -5900,9 +6003,17 @@
           "added": {
             "type": "integer",
             "title": "Added",
-            "description": "Employee days saved",
+            "description": "Employee days saved or restored in this request",
             "examples": [
               1889
+            ]
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated",
+            "description": "Existing employee days updated in this request",
+            "examples": [
+              0
             ]
           },
           "skipped": {
@@ -5944,6 +6055,7 @@
           "file_name",
           "duplicate",
           "added",
+          "updated",
           "skipped",
           "date_from",
           "date_to",
@@ -6161,7 +6273,8 @@
             "duplicate": false,
             "file_name": "Access_Card_Data.xlsx",
             "punch_import_id": "1c6d0f9e-5b1a-4c55-9a43-6c1f1e2d7b10",
-            "skipped": 0
+            "skipped": 0,
+            "updated": 0
           },
           "message": "1889 new records saved, 0 identical records skipped",
           "success": true
@@ -6340,7 +6453,7 @@
           "can_import": {
             "type": "boolean",
             "title": "Can Import",
-            "description": "Whether the import can go ahead",
+            "description": "Whether new or changed days can be saved",
             "examples": [
               true
             ]
@@ -6412,9 +6525,17 @@
           "to_add": {
             "type": "integer",
             "title": "To Add",
-            "description": "New employee days to save",
+            "description": "Employee days missing from saved punches",
             "examples": [
               1889
+            ]
+          },
+          "to_update": {
+            "type": "integer",
+            "title": "To Update",
+            "description": "Saved employee days with changed punch times",
+            "examples": [
+              0
             ]
           },
           "to_skip": {
@@ -6463,7 +6584,7 @@
             },
             "type": "array",
             "title": "Conflicts",
-            "description": "Saved days with different times"
+            "description": "Before and after times for pending updates"
           },
           "unmatched": {
             "items": {
@@ -6485,6 +6606,7 @@
           "date_from",
           "date_to",
           "to_add",
+          "to_update",
           "to_skip",
           "weekend_rows",
           "single_punch_days",
@@ -6541,6 +6663,7 @@
             "source_rows": 1889,
             "to_add": 1889,
             "to_skip": 0,
+            "to_update": 0,
             "unmatched": [
               {
                 "card_name": "Security Staff",

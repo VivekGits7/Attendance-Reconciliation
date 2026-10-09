@@ -28,7 +28,9 @@ class UnmatchedPreviewItem(BaseModel):
 
 class PunchPreviewData(BaseModel):
     file_name: str = Field(description="Uploaded file name", examples=["Access_Card_Data.xlsx"])
-    can_import: bool = Field(description="Whether the import can go ahead", examples=[True])
+    can_import: bool = Field(
+        description="Whether new or changed days can be saved", examples=[True]
+    )
     duplicate_file: bool = Field(
         description="This exact file was imported before", examples=[False]
     )
@@ -37,7 +39,8 @@ class PunchPreviewData(BaseModel):
     merged_rows: int = Field(description="Rows folded into another row", examples=[0])
     date_from: date | None = Field(description="Earliest attendance date", examples=["2026-09-01"])
     date_to: date | None = Field(description="Latest attendance date", examples=["2026-09-25"])
-    to_add: int = Field(description="New employee days to save", examples=[1889])
+    to_add: int = Field(description="Employee days missing from saved punches", examples=[1889])
+    to_update: int = Field(description="Saved employee days with changed punch times", examples=[0])
     to_skip: int = Field(description="Identical days already saved", examples=[0])
     weekend_rows: int = Field(
         description="Saturday or Sunday days, ignored in reports", examples=[46]
@@ -45,7 +48,9 @@ class PunchPreviewData(BaseModel):
     single_punch_days: int = Field(description="Days with one punch, still present", examples=[42])
     error_count: int = Field(description="Total blocking errors found", examples=[0])
     errors: list[FileIssueData] = Field(description="Blocking problems, capped per preview")
-    conflicts: list[PunchConflictData] = Field(description="Saved days with different times")
+    conflicts: list[PunchConflictData] = Field(
+        description="Before and after times for pending updates"
+    )
     unmatched: list[UnmatchedPreviewItem] = Field(description="Codes not on the roster")
 
 
@@ -67,6 +72,7 @@ class PunchPreviewResponse(BaseResponse):
                     "date_from": "2026-09-01",
                     "date_to": "2026-09-25",
                     "to_add": 1889,
+                    "to_update": 0,
                     "to_skip": 0,
                     "weekend_rows": 46,
                     "single_punch_days": 42,
@@ -86,7 +92,10 @@ class PunchImportData(BaseModel):
     punch_import_id: str = Field(description="Import id", examples=[IMPORT_ID_EXAMPLE])
     file_name: str = Field(description="Imported file name", examples=["Access_Card_Data.xlsx"])
     duplicate: bool = Field(description="True when the file was imported before", examples=[False])
-    added: int = Field(description="Employee days saved", examples=[1889])
+    added: int = Field(
+        description="Employee days saved or restored in this request", examples=[1889]
+    )
+    updated: int = Field(description="Existing employee days updated in this request", examples=[0])
     skipped: int = Field(description="Identical days skipped", examples=[0])
     date_from: date = Field(description="Earliest attendance date", examples=["2026-09-01"])
     date_to: date = Field(description="Latest attendance date", examples=["2026-09-25"])
@@ -106,6 +115,7 @@ class PunchImportResponse(BaseResponse):
                     "file_name": "Access_Card_Data.xlsx",
                     "duplicate": False,
                     "added": 1889,
+                    "updated": 0,
                     "skipped": 0,
                     "date_from": "2026-09-01",
                     "date_to": "2026-09-25",

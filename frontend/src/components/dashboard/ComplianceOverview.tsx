@@ -6,9 +6,9 @@ import {
   ArrowUpRight,
   Trophy,
   CircleAlert,
-  Info,
 } from "lucide-react";
 import { percent } from "@/utils/format";
+import { WeeklyTrendChart } from "@/components/dashboard/WeeklyTrendChart";
 import type { Schema } from "@/types/contracts";
 
 export function ComplianceOverview({
@@ -125,13 +125,13 @@ export function ComplianceOverview({
           <div className="rankings-grid">
             {[
               {
-                title: "Highest compliance",
+                title: "Top 5 compliance",
                 items: data?.top,
                 Icon: Trophy,
                 tone: "top",
               },
               {
-                title: "Needs a closer look",
+                title: "Bottom 5 compliance",
                 items: data?.bottom,
                 Icon: CircleAlert,
                 tone: "bottom",
@@ -141,14 +141,13 @@ export function ComplianceOverview({
                 <h3>
                   <Icon size={16} />
                   {title}
-                  <span>TOP 5</span>
                 </h3>
                 {items?.length ? (
                   <ol>
-                    {items.map((employee) => (
+                    {items.map((employee, index) => (
                       <li key={employee.employee_code}>
                         <span className="rank-number">
-                          {String(employee.rank).padStart(2, "0")}
+                          {String(index + 1).padStart(2, "0")}
                         </span>
                         <div>
                           <strong>{employee.employee_name}</strong>
@@ -173,49 +172,14 @@ export function ComplianceOverview({
               </div>
             ))}
           </div>
-          <p className="compliance-note">
-            <Info size={13} /> Weekends and holidays are excluded. Employees
-            without expected days are not ranked. Equal percentages share a
-            rank.
-          </p>
-          {data &&
-            (data.notes.unmatched_codes > 0 ||
-              data.notes.roster_without_punches > 0) && (
-              <div className="data-note">
-                <CircleAlert size={15} />
-                <span>
-                  {data.notes.unmatched_codes} unmatched card codes ·{" "}
-                  {data.notes.roster_without_punches} roster employees without
-                  punches in this period.
-                </span>
-                <a href="#records">
-                  Check source records <ArrowUpRight size={13} />
-                </a>
-              </div>
-            )}
           {data?.weekly_trend && data.weekly_trend.length > 1 && (
-            <details className="weekly-trend">
-              <summary>Weekly attendance trend</summary>
-              <div className="grid gap-3 pt-3">
-                {data.weekly_trend.map((week) => (
-                  <div
-                    className="flex items-center gap-4 text-sm"
-                    key={week.week_start}
-                  >
-                    <span className="w-48 shrink-0">
-                      {week.week_start} – {week.week_end}
-                    </span>
-                    <progress
-                      className="h-2 flex-1"
-                      max={100}
-                      value={week.compliance ?? 0}
-                      aria-label={`Week of ${week.week_start}`}
-                    />
-                    <strong>{percent(week.compliance)}</strong>
-                  </div>
-                ))}
+            <div className="weekly-trend">
+              <div className="weekly-trend-heading">
+                <h3>Weekly attendance trend</h3>
+                <span>Share of expected office days with a recorded punch</span>
               </div>
-            </details>
+              <WeeklyTrendChart weeks={data.weekly_trend} />
+            </div>
           )}
         </div>
       </section>

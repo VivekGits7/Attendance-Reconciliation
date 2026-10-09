@@ -21,6 +21,35 @@ export const punchApi = {
     get("/api/punches/imports", query, signal),
   records: (query: Query<"/api/punches">, signal?: AbortSignal) =>
     get("/api/punches", query, signal),
+  coverage: async (query: Query<"/api/punches">, signal?: AbortSignal) => {
+    const [first, last] = await Promise.all([
+      get(
+        "/api/punches",
+        {
+          ...query,
+          limit: 1,
+          sort_by: "attendance_date",
+          sort_order: "a_to_z",
+        },
+        signal,
+      ),
+      get(
+        "/api/punches",
+        {
+          ...query,
+          limit: 1,
+          sort_by: "attendance_date",
+          sort_order: "z_to_a",
+        },
+        signal,
+      ),
+    ]);
+    return {
+      total: first.total,
+      date_from: first.data[0]?.attendance_date,
+      date_to: last.data[0]?.attendance_date,
+    };
+  },
   unmatched: (query: Query<"/api/punches/unmatched">, signal?: AbortSignal) =>
     get("/api/punches/unmatched", query, signal),
 };

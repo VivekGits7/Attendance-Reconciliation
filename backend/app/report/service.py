@@ -11,16 +11,17 @@ from app.common.audit import record_event
 from app.common.dates import last_complete_week, local_today
 from app.common.enums import WEEKDAYS, AuditAction, AuditEntity, SortOrder
 from app.common.query import is_descending
-from app.common.spreadsheet import CSV_CONTENT_TYPE, XLSX_CONTENT_TYPE
+from app.common.spreadsheet import CSV_CONTENT_TYPE, XLSX_CONTENT_TYPE, build_template
 from app.config import settings
 from app.database import transaction
 from app.error import BadRequestException, NotFoundException
 from app.holiday import holidays_between
 from app.logger import get_logger
-from app.punch import punch_days_between, punch_times_for
+from app.punch import PUNCH_TEMPLATE, punch_days_between, punch_times_for
 from app.report.enums import (
     ExportFormat,
     Finding,
+    ImportSource,
     ManagerSortBy,
     ReportEmployeeSortBy,
     SavedReportSortBy,
@@ -64,7 +65,7 @@ from app.report.utils import (
     top_and_bottom,
     weekly_trend,
 )
-from app.roster import RosterSnapshot, roster_history
+from app.roster import ROSTER_TEMPLATE, RosterSnapshot, roster_history
 
 logger = get_logger(__name__)
 
@@ -518,6 +519,18 @@ class ExportFile:
     file_name: str
     content_type: str
     data: bytes
+
+
+IMPORT_TEMPLATES = {ImportSource.ROSTER: ROSTER_TEMPLATE, ImportSource.PUNCHES: PUNCH_TEMPLATE}
+
+
+def import_template(source: ImportSource) -> ExportFile:
+    template = IMPORT_TEMPLATES[source]
+    return ExportFile(
+        file_name=template.file_name,
+        content_type=XLSX_CONTENT_TYPE,
+        data=build_template(template),
+    )
 
 
 async def export_report(user: User, request: ExportRequest) -> ExportFile:

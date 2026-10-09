@@ -796,6 +796,18 @@ export const contract: Record<string, EndpointContract> = {
     summary: "Export a report",
     filters: [],
   },
+  "GET /api/reports/templates": {
+    summary: "Download an import template",
+    filters: [
+      {
+        name: "source",
+        description: "Which template to download",
+        type: "string",
+        options: ["roster", "punches"],
+        required: true,
+      },
+    ],
+  },
   "GET /api/activity": {
     summary: "List workspace activity",
     filters: [

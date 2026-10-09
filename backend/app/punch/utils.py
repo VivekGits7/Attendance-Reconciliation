@@ -4,6 +4,8 @@ from datetime import date, datetime
 from app.common.spreadsheet import (
     FileIssue,
     IssueCollector,
+    SheetTemplate,
+    TemplateColumn,
     clean_name,
     data_rows,
     locate_header,
@@ -69,6 +71,7 @@ class PunchConflict:
 @dataclass
 class ImportPlan:
     to_add: list[PunchRecord]
+    to_update: list[PunchRecord]
     skipped: int
     conflicts: list[PunchConflict]
 
@@ -167,6 +170,7 @@ def plan_import(
     records: list[PunchRecord],
 ) -> ImportPlan:
     to_add: list[PunchRecord] = []
+    to_update: list[PunchRecord] = []
     conflicts: list[PunchConflict] = []
     skipped = 0
     for record in records:
@@ -176,6 +180,7 @@ def plan_import(
         elif saved == (record.first_punch, record.last_punch):
             skipped += 1
         else:
+            to_update.append(record)
             conflicts.append(
                 PunchConflict(
                     employee_code=record.employee_code,
@@ -186,4 +191,57 @@ def plan_import(
                     incoming_last=record.last_punch,
                 )
             )
-    return ImportPlan(to_add=to_add, skipped=skipped, conflicts=conflicts)
+    return ImportPlan(to_add=to_add, to_update=to_update, skipped=skipped, conflicts=conflicts)
+
+
+PUNCH_TEMPLATE = SheetTemplate(
+    sheet_title="Card records",
+    file_name="access_card_records_template.xlsx",
+    columns=(
+        TemplateColumn(
+            PunchColumn.EMPLOYEE_CODE.value,
+            "Required. The employee code, the same one used in the roster.",
+            15,
+        ),
+        TemplateColumn(
+            PunchColumn.EMPLOYEE_NAME.value, "The employee's name as the card system shows it.", 24
+        ),
+        TemplateColumn(
+            PunchColumn.CARD_NO.value, "The access card number. It can be left blank.", 12
+        ),
+        TemplateColumn(
+            PunchColumn.ATT_DATE.value,
+            "Required. The attendance day, written like 2026-09-03.",
+            14,
+        ),
+        TemplateColumn(
+            PunchColumn.FIRST_PUNCH.value,
+            "The first punch that day, written like 2026-09-03 09:15:00 or just 09:15.",
+            21,
+        ),
+        TemplateColumn(
+            PunchColumn.END_PUNCH.value,
+            "The last punch that day in the same format. Leave blank if there was only one punch.",
+            21,
+        ),
+    ),
+    samples=(
+        (
+            "10001",
+            "Ananya Sen",
+            "000451",
+            "2026-09-07",
+            "2026-09-07 09:12:00",
+            "2026-09-07 18:05:00",
+        ),
+        (
+            "10002",
+            "Rahul Das",
+            "000452",
+            "2026-09-08",
+            "2026-09-08 10:01:00",
+            "2026-09-08 18:40:00",
+        ),
+        ("10003", "Priya Bose", "000453", "2026-09-08", "2026-09-08 09:47:00", ""),
+    ),
+)

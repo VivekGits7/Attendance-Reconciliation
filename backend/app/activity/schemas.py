@@ -13,6 +13,7 @@ class ActivityDetails(BaseModel):
     effective_from: date | None = Field(default=None, description="Roster effective date")
     employee_count: int | None = Field(default=None, description="Employees saved", examples=[156])
     added: int | None = Field(default=None, description="Punch days saved", examples=[1889])
+    updated: int | None = Field(default=None, description="Punch days updated", examples=[0])
     skipped: int | None = Field(default=None, description="Identical days skipped", examples=[0])
     conflicts: int | None = Field(
         default=None, description="Conflicting days found", examples=[None]
@@ -65,6 +66,7 @@ class ActivityListResponse(PaginatedResponse):
                         "details": {
                             "file_name": "Access_Card_Data.xlsx",
                             "added": 1889,
+                            "updated": 0,
                             "skipped": 0,
                             "date_from": "2026-09-01",
                             "date_to": "2026-09-25",
