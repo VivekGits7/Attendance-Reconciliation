@@ -143,8 +143,9 @@ class TestDashboard:
             date_to="2027-09-30",
         )
 
-        assert no_roster.status_code == 400
-        assert "No roster covers" in no_roster.json()["error"]["message"]
+        assert no_roster.status_code == 200
+        assert no_roster.json()["data"]["summary"]["employees"] == 0
+        assert no_roster.json()["data"]["summary"]["compliance"] is None
         assert half.status_code == 400
         assert reversed_range.status_code == 400
         assert too_long.status_code == 400
@@ -688,15 +689,23 @@ class TestExport:
         assert rows["10001"][9] == "No"
         assert [row[0] for row in csv_sections(reviewed_only.content)["Employees"][1:]] == ["10003"]
 
-    async def test_export_without_roster_returns_400(
+    async def test_export_without_roster_is_an_empty_report(
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         response = await client.post(
-            "/api/reports/export", json=week_params(), headers=auth_headers
+            "/api/reports/export", json=week_params(format="csv"), headers=auth_headers
         )
 
+        assert response.status_code == 200
+        assert csv_sections(response.content)["Employees"] == [EMPLOYEE_HEADERS]
+
+    async def test_saving_without_a_roster_returns_400(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await save_report(client, auth_headers)
+
         assert response.status_code == 400
-        assert response.json()["success"] is False
+        assert "No roster covers" in response.json()["error"]["message"]
 
 
 def filled_template(content: bytes) -> bytes:

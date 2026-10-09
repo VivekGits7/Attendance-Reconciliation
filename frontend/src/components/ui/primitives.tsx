@@ -130,19 +130,23 @@ export function ErrorNotice({
   retry?: () => void;
 }) {
   return (
-    <div
+    <p
       role="alert"
-      className="flex flex-wrap items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-[var(--red)]"
     >
-      <AlertCircle className="mt-0.5 size-4 shrink-0" />
-      <p className="flex-1 leading-6">{error}</p>
+      <AlertCircle className="size-3.5 shrink-0" />
+      <span>{error}</span>
       {retry && (
-        <Button variant="secondary" onClick={retry}>
-          <RefreshCw className="size-4" />
-          Retry
-        </Button>
+        <button
+          type="button"
+          onClick={retry}
+          className="inline-flex items-center gap-1 font-medium text-[var(--primary)] underline-offset-2 hover:underline"
+        >
+          <RefreshCw className="size-3" />
+          Try again
+        </button>
       )}
-    </div>
+    </p>
   );
 }
 export function Loading() {

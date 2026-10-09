@@ -5,7 +5,6 @@ from fractions import Fraction
 import pytest
 from openpyxl import load_workbook
 
-from app.error import BadRequestException
 from app.report.enums import DayStatus, Finding
 from app.report.utils import (
     DayEntry,
@@ -121,12 +120,11 @@ class TestReconcile:
 
         assert codes == ["1"]
 
-    def test_no_roster_at_period_start_is_rejected(self) -> None:
-        with pytest.raises(BadRequestException):
-            reconcile(WEEK_START, WEEK_END, [snapshot(TUESDAY, employee("1"))], set(), set())
+    def test_days_before_the_first_roster_are_not_expected(self) -> None:
+        results = reconcile(WEEK_START, WEEK_END, [snapshot(TUESDAY, employee("1"))], set(), set())
 
-        with pytest.raises(BadRequestException):
-            reconcile(WEEK_START, WEEK_END, [], set(), set())
+        assert results[0].expected_dates == [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY]
+        assert reconcile(WEEK_START, WEEK_END, [], set(), set()) == []
 
 
 class TestRanking:

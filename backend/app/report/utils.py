@@ -15,7 +15,6 @@ from playwright.async_api import async_playwright
 
 from app.common.dates import iter_dates
 from app.common.enums import UNASSIGNED_MANAGER
-from app.error import BadRequestException
 from app.report.enums import FINDING_LABELS, DayStatus, Finding
 from app.roster import RosterSnapshot
 
@@ -224,11 +223,8 @@ def reconcile(
     punch_days: set[tuple[str, date]],
     holidays: set[date],
 ) -> list[EmployeeResult]:
+    # Days before the first roster have no schedule, so they simply add no expected days.
     ordered = sorted(versions, key=lambda version: version.effective_from)
-    if not ordered or ordered[0].effective_from > date_from:
-        raise BadRequestException(
-            "No roster covers the start date. Choose a later date or save an earlier roster"
-        )
     latest_rows = {}
     expected: dict[str, list[date]] = {}
     for index, version in enumerate(ordered):

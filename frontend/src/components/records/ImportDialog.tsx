@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  FileSpreadsheet,
+  LoaderCircle,
   Upload,
   CheckCircle2,
   Users,
@@ -18,7 +18,7 @@ import {
   IMPORT_SOURCES,
   type ImportKind,
 } from "@/components/records/importSources";
-import { RecordDetails } from "@/components/ui/data";
+import { ImportPreview } from "@/components/records/ImportPreview";
 import { errorMessage } from "@/redux/axios";
 import { showToast } from "@/utils/toast";
 import type { Schema } from "@/types/contracts";
@@ -43,13 +43,22 @@ export function ImportDialog({
   const [effective, setEffective] = useState(initialEffective);
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const request = useRef(0);
+  const busy = checking || saving;
+  const ready = Boolean(file) && (kind !== "roster" || Boolean(effective));
   const unchanged =
     preview?.kind === "punches" &&
     preview.data.duplicate_file &&
     preview.data.error_count === 0 &&
     preview.data.to_add === 0 &&
     preview.data.to_update === 0;
+  const approvable = preview
+    ? preview.kind === "roster"
+      ? preview.data.can_save
+      : preview.data.can_import
+    : false;
   const body = () => {
     const form = new FormData();
     if (file) form.append("file", file);
@@ -57,26 +66,66 @@ export function ImportDialog({
     return form;
   };
   const runPreview = async () => {
-    if (!file || (kind === "roster" && !effective)) return;
-    setBusy(true);
-    setError("");
+    const current = ++request.current;
     setPreview(undefined);
+    setError("");
+    if (!ready) {
+      setChecking(false);
+      return;
+    }
+    setChecking(true);
     try {
-      if (kind === "roster")
-        setPreview({ kind, data: (await rosterApi.preview(body())).data });
-      else setPreview({ kind, data: (await punchApi.preview(body())).data });
+      const next: Preview =
+        kind === "roster"
+          ? { kind, data: (await rosterApi.preview(body())).data }
+          : { kind, data: (await punchApi.preview(body())).data };
+      if (current === request.current) setPreview(next);
+    } catch (reason) {
+      if (current === request.current) setError(errorMessage(reason));
+    } finally {
+      if (current === request.current) setChecking(false);
+    }
+  };
+  useEffect(() => {
+    void runPreview();
+  }, [file, effective]);
+  const approve = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const result =
+        kind === "roster"
+          ? await rosterApi.save(body())
+          : await punchApi.import(body());
+      showToast(result.message);
+      onImported();
+      close();
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   };
-  const autoPreviewed = useRef(false);
-  useEffect(() => {
-    if (autoPreviewed.current) return;
-    autoPreviewed.current = true;
-    void runPreview();
-  }, []);
+  const action = !file
+    ? { label: "Choose a file to continue", disabled: true }
+    : kind === "roster" && !effective
+      ? { label: "Pick the effective date to continue", disabled: true }
+      : checking
+        ? { label: "Checking your file…", disabled: true }
+        : !preview
+          ? { label: "Check the file again", disabled: false, run: runPreview }
+          : unchanged
+            ? { label: "Close, nothing to import", disabled: false, run: close }
+            : !approvable
+              ? { label: "Fix the errors to continue", disabled: true }
+              : {
+                  label:
+                    kind === "roster"
+                      ? "Approve & save roster"
+                      : "Approve & import records",
+                  disabled: false,
+                  run: approve,
+                };
   return (
     <Modal
       open
@@ -91,13 +140,7 @@ export function ImportDialog({
       description="Check the preview, then approve the import. Nothing changes until you approve."
     >
       <div className="mx-auto max-w-2xl space-y-5">
-        <form
-          className="space-y-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void runPreview();
-          }}
-        >
+        <div className="space-y-5">
           <FileDrop
             compact
             title={IMPORT_SOURCES[kind].title}
@@ -111,7 +154,7 @@ export function ImportDialog({
               )
             }
             file={file}
-            disabled={busy}
+            disabled={saving}
             onFile={(picked) => {
               setFile(picked);
               setPreview(undefined);
@@ -126,7 +169,7 @@ export function ImportDialog({
               <DatePicker
                 ariaLabel="Effective date"
                 required
-                disabled={busy}
+                disabled={saving}
                 value={effective}
                 onChange={(value) => {
                   setEffective(value);
@@ -135,16 +178,7 @@ export function ImportDialog({
               />
             </Field>
           )}
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={!file}
-            busy={busy}
-          >
-            <FileSpreadsheet size={16} /> Preview{" "}
-            {kind === "roster" ? "roster" : "records"}
-          </Button>
-        </form>
+        </div>
         {error && <ErrorNotice error={error} />}
         {preview && (
           <div className="space-y-4 border-t border-border pt-5">
@@ -169,11 +203,6 @@ export function ImportDialog({
                     ? "Ready for your approval"
                     : "Check the issues below"}
               </Badge>
-              <span className="text-sm text-muted-foreground">
-                {preview.kind === "roster"
-                  ? `${preview.data.employee_count} employees · ${preview.data.manager_count} managers`
-                  : `${preview.data.source_rows} rows · ${preview.data.to_add} new days · ${preview.data.to_update} updates · ${preview.data.to_skip} duplicates skipped`}
-              </span>
             </div>
             {unchanged && (
               <p className="text-sm text-muted-foreground">
@@ -181,75 +210,33 @@ export function ImportDialog({
                 needed.
               </p>
             )}
-            {preview.kind === "punches" && preview.data.to_update > 0 && (
-              <p className="rounded-lg bg-[var(--amber-soft)] p-4 text-sm">
-                Approving this import replaces punch times for{" "}
-                {preview.data.to_update} existing attendance records. Check the
-                saved and incoming times in the preview below. Records outside
-                this file stay unchanged.
-              </p>
+            {preview.kind === "roster" ? (
+              <ImportPreview kind="roster" data={preview.data} />
+            ) : (
+              <ImportPreview kind="punches" data={preview.data} />
             )}
-            <details
-              open={
-                unchanged
-                  ? false
-                  : preview.kind === "punches" && preview.data.to_update > 0
-                    ? true
-                    : !(preview.kind === "roster"
-                        ? preview.data.can_save
-                        : preview.data.can_import)
-              }
-            >
-              <summary className="min-h-11 text-sm font-medium">
-                Preview details, changes & issues
-              </summary>
-              <RecordDetails
-                value={
-                  preview.kind === "punches"
-                    ? Object.fromEntries(
-                        Object.entries(preview.data).map(([key, value]) => [
-                          key === "conflicts" ? "pending_updates" : key,
-                          value,
-                        ]),
-                      )
-                    : preview.data
-                }
-              />
-            </details>
-            <Button
-              busy={busy}
-              disabled={
-                !(preview.kind === "roster"
-                  ? preview.data.can_save
-                  : preview.data.can_import)
-              }
-              onClick={async () => {
-                setBusy(true);
-                setError("");
-                try {
-                  const result =
-                    kind === "roster"
-                      ? await rosterApi.save(body())
-                      : await punchApi.import(body());
-                  showToast(result.message);
-                  onImported();
-                  close();
-                } catch (reason) {
-                  setError(errorMessage(reason));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <CheckCircle2 size={16} /> Approve &{" "}
-              {kind === "roster" ? "save roster" : "import records"}
-            </Button>
           </div>
         )}
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Upload size={13} /> Your source records change only after you
-          approve.
-        </p>
+        {checking && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircle size={15} className="animate-spin" /> Checking your
+            file…
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
+          <Button
+            busy={saving}
+            disabled={action.disabled || saving}
+            onClick={() => void action.run?.()}
+          >
+            {action.run === approve && <CheckCircle2 size={16} />}
+            {action.label}
+          </Button>
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Upload size={13} /> Your source records change only after you
+            approve.
+          </span>
+        </div>
       </div>
     </Modal>
   );

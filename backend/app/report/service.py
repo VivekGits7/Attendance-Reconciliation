@@ -466,6 +466,10 @@ async def manager_rows(
 async def save_report(user: User, request: SaveReportRequest) -> SavedReportData:
     start, end = resolve_period(request.date_from, request.date_to)
     context = await load_context(start, end, None)
+    if not context.results:
+        raise BadRequestException(
+            "No roster covers these dates yet. Save a roster first, then save the report"
+        )
     label = request.label or f"{start.isoformat()} to {end.isoformat()}"
     actor = user_uuid(user)
     async with transaction() as connection:
