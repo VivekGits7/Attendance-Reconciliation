@@ -1,0 +1,457 @@
+import datetime as dt
+import uuid
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.common.enums import Weekday
+from app.common.schemas import BaseResponse, PaginatedResponse
+from app.report.enums import DayStatus, ExportFormat, Finding
+
+REPORT_ID_EXAMPLE = "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+
+
+class ReportPeriodData(BaseModel):
+    date_from: dt.date = Field(description="Period start", examples=["2026-09-01"])
+    date_to: dt.date = Field(description="Period end", examples=["2026-09-07"])
+    report_id: str | None = Field(description="Saved report id, null for live", examples=[None])
+    label: str | None = Field(description="Saved report label", examples=[None])
+
+
+class ReportSummaryData(BaseModel):
+    compliance: float | None = Field(description="Overall compliance percent", examples=[36.2])
+    expected_days: int = Field(description="Expected office days", examples=[69])
+    present_days: int = Field(description="Expected days with a punch", examples=[25])
+    absent_days: int = Field(description="Expected days without a punch", examples=[44])
+    employees: int = Field(description="Employees in the report", examples=[173])
+    ranked_employees: int = Field(description="Employees with expected days", examples=[155])
+    needs_attention: int = Field(description="Employees with missed days", examples=[44])
+    absent_all_days: int = Field(description="Employees absent every expected day", examples=[30])
+    not_scheduled: int = Field(description="Employees with no expected days", examples=[18])
+    reviewed: int = Field(description="Employees marked reviewed, saved reports only", examples=[0])
+
+
+class RankedEmployeeData(BaseModel):
+    rank: int = Field(description="Competition rank", examples=[1])
+    employee_code: str = Field(description="Employee code", examples=["10001"])
+    employee_name: str = Field(description="Employee name", examples=["Employee One"])
+    manager_name: str = Field(description="L1 manager", examples=["Manager One"])
+    recorded_days: int = Field(description="Expected days with a punch", examples=[1])
+    scheduled_days: int = Field(description="Expected office days", examples=[1])
+    compliance: float = Field(description="Compliance percent", examples=[100.0])
+
+
+class TrendPointData(BaseModel):
+    week_start: dt.date = Field(description="Week start, clipped to the period")
+    week_end: dt.date = Field(description="Week end, clipped to the period")
+    expected_days: int = Field(description="Expected office days that week", examples=[60])
+    present_days: int = Field(description="Expected days with a punch", examples=[22])
+    compliance: float | None = Field(description="Compliance percent that week", examples=[36.7])
+
+
+class HolidayNoteData(BaseModel):
+    holiday_date: dt.date = Field(description="Holiday date", examples=["2026-10-02"])
+    description: str = Field(description="Holiday name", examples=["Office holiday"])
+
+
+class ReportNotesData(BaseModel):
+    holidays: list[HolidayNoteData] = Field(description="Holidays skipped in this period")
+    unmatched_codes: int = Field(description="Punch codes not in the report", examples=[131])
+    roster_without_punches: int = Field(
+        description="Report employees with no punch in the period", examples=[44]
+    )
+
+
+class DashboardData(BaseModel):
+    period: ReportPeriodData = Field(description="Report period")
+    summary: ReportSummaryData = Field(description="Summary cards")
+    top: list[RankedEmployeeData] = Field(description="Top 5 by compliance")
+    bottom: list[RankedEmployeeData] = Field(description="Bottom 5 by compliance")
+    weekly_trend: list[TrendPointData] = Field(description="Compliance per week")
+    notes: ReportNotesData = Field(description="Data notes")
+
+
+DASHBOARD_EXAMPLE = {
+    "period": {
+        "date_from": "2026-09-01",
+        "date_to": "2026-09-07",
+        "report_id": None,
+        "label": None,
+    },
+    "summary": {
+        "compliance": 36.2,
+        "expected_days": 69,
+        "present_days": 25,
+        "absent_days": 44,
+        "employees": 173,
+        "ranked_employees": 155,
+        "needs_attention": 44,
+        "absent_all_days": 30,
+        "not_scheduled": 18,
+        "reviewed": 0,
+    },
+    "top": [
+        {
+            "rank": 1,
+            "employee_code": "10001",
+            "employee_name": "Employee One",
+            "manager_name": "Manager One",
+            "recorded_days": 1,
+            "scheduled_days": 1,
+            "compliance": 100.0,
+        }
+    ],
+    "bottom": [
+        {
+            "rank": 26,
+            "employee_code": "10002",
+            "employee_name": "Employee Two",
+            "manager_name": "Manager Two",
+            "recorded_days": 0,
+            "scheduled_days": 1,
+            "compliance": 0.0,
+        }
+    ],
+    "weekly_trend": [
+        {
+            "week_start": "2026-09-01",
+            "week_end": "2026-09-06",
+            "expected_days": 60,
+            "present_days": 22,
+            "compliance": 36.7,
+        }
+    ],
+    "notes": {"holidays": [], "unmatched_codes": 131, "roster_without_punches": 44},
+}
+
+
+class DashboardResponse(BaseResponse):
+    data: DashboardData = Field(description="Dashboard data")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"success": True, "message": "Dashboard ready", "data": DASHBOARD_EXAMPLE}
+        }
+    )
+
+
+class ReviewData(BaseModel):
+    reviewed: bool = Field(description="Whether HR reviewed this employee", examples=[False])
+    note: str = Field(description="HR review note", examples=[""])
+    reviewed_at: dt.datetime | None = Field(description="Last review change", examples=[None])
+
+
+class ReportEmployeeItem(BaseModel):
+    employee_code: str = Field(description="Employee code", examples=["10002"])
+    employee_name: str = Field(description="Employee name", examples=["Employee Two"])
+    manager_name: str = Field(description="L1 manager", examples=["Manager Two"])
+    scheduled_days: int = Field(description="Expected office days", examples=[1])
+    recorded_days: int = Field(description="Expected days with a punch", examples=[0])
+    missed_days: int = Field(description="Expected days without a punch", examples=[1])
+    compliance: float | None = Field(description="Compliance percent", examples=[0.0])
+    finding: Finding = Field(description="Attendance finding", examples=["absent_all_days"])
+    missed_dates: list[dt.date] = Field(description="Dates without a punch")
+    review: ReviewData | None = Field(description="HR review, null on live reports")
+
+
+class ReportEmployeeListResponse(PaginatedResponse):
+    data: list[ReportEmployeeItem] = Field(description="Employee attendance rows")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Employee attendance retrieved",
+                "data": [
+                    {
+                        "employee_code": "10002",
+                        "employee_name": "Employee Two",
+                        "manager_name": "Manager Two",
+                        "scheduled_days": 1,
+                        "recorded_days": 0,
+                        "missed_days": 1,
+                        "compliance": 0.0,
+                        "finding": "absent_all_days",
+                        "missed_dates": ["2026-09-02"],
+                        "review": {"reviewed": False, "note": "", "reviewed_at": None},
+                    }
+                ],
+                "total": 173,
+                "limit": 50,
+                "offset": 0,
+            }
+        }
+    )
+
+
+class DayItem(BaseModel):
+    date: dt.date = Field(description="Calendar date", examples=["2026-09-01"])
+    weekday: Weekday = Field(description="Day of the week", examples=["tuesday"])
+    status: DayStatus = Field(description="Attendance status that day", examples=["present"])
+    first_punch: dt.datetime | None = Field(description="First punch time")
+    last_punch: dt.datetime | None = Field(description="Last punch time")
+    holiday: str | None = Field(description="Holiday name when it is a holiday", examples=[None])
+
+
+class EmployeeDaysData(BaseModel):
+    employee_code: str = Field(description="Employee code", examples=["10001"])
+    employee_name: str = Field(description="Employee name", examples=["Employee One"])
+    manager_name: str = Field(description="L1 manager", examples=["Manager One"])
+    scheduled_days: int = Field(description="Expected office days", examples=[2])
+    recorded_days: int = Field(description="Expected days with a punch", examples=[1])
+    compliance: float | None = Field(description="Compliance percent", examples=[50.0])
+    days: list[DayItem] = Field(description="Every date in the period")
+
+
+class EmployeeDaysResponse(BaseResponse):
+    data: EmployeeDaysData = Field(description="Day by day attendance")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Daily attendance retrieved",
+                "data": {
+                    "employee_code": "10001",
+                    "employee_name": "Employee One",
+                    "manager_name": "Manager One",
+                    "scheduled_days": 2,
+                    "recorded_days": 1,
+                    "compliance": 50.0,
+                    "days": [
+                        {
+                            "date": "2026-09-01",
+                            "weekday": "tuesday",
+                            "status": "present",
+                            "first_punch": "2026-09-01T09:12:05",
+                            "last_punch": "2026-09-01T18:30:44",
+                            "holiday": None,
+                        },
+                        {
+                            "date": "2026-09-03",
+                            "weekday": "thursday",
+                            "status": "absent",
+                            "first_punch": None,
+                            "last_punch": None,
+                            "holiday": None,
+                        },
+                    ],
+                },
+            }
+        }
+    )
+
+
+class ManagerComplianceItem(BaseModel):
+    rank: int | None = Field(description="Competition rank, null with no expected days")
+    manager_name: str = Field(description="L1 manager", examples=["Manager One"])
+    employees: int = Field(description="Employees under this manager", examples=[25])
+    expected_days: int = Field(description="Expected office days", examples=[40])
+    present_days: int = Field(description="Expected days with a punch", examples=[30])
+    absent_days: int = Field(description="Expected days without a punch", examples=[10])
+    compliance: float | None = Field(description="Compliance percent", examples=[75.0])
+    needs_attention: int = Field(description="Employees with missed days", examples=[6])
+
+
+class ManagerComplianceListResponse(PaginatedResponse):
+    data: list[ManagerComplianceItem] = Field(description="Manager compliance rows")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Manager compliance retrieved",
+                "data": [
+                    {
+                        "rank": 1,
+                        "manager_name": "Manager One",
+                        "employees": 25,
+                        "expected_days": 40,
+                        "present_days": 30,
+                        "absent_days": 10,
+                        "compliance": 75.0,
+                        "needs_attention": 6,
+                    }
+                ],
+                "total": 43,
+                "limit": 50,
+                "offset": 0,
+            }
+        }
+    )
+
+
+class SaveReportRequest(BaseModel):
+    date_from: dt.date = Field(description="Period start", examples=["2026-09-01"])
+    date_to: dt.date = Field(description="Period end", examples=["2026-09-07"])
+    label: str | None = Field(
+        default=None, max_length=200, description="Report name", examples=["Week 36"]
+    )
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        return value or None
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"date_from": "2026-09-01", "date_to": "2026-09-07", "label": "Week 36"}
+        }
+    )
+
+
+class SavedReportData(BaseModel):
+    report_id: str = Field(description="Saved report id", examples=[REPORT_ID_EXAMPLE])
+    label: str = Field(description="Report name", examples=["Week 36"])
+    date_from: dt.date = Field(description="Period start", examples=["2026-09-01"])
+    date_to: dt.date = Field(description="Period end", examples=["2026-09-07"])
+    employees: int = Field(description="Employees in the report", examples=[173])
+    expected_days: int = Field(description="Expected office days", examples=[69])
+    present_days: int = Field(description="Expected days with a punch", examples=[25])
+    compliance: float | None = Field(description="Overall compliance percent", examples=[36.2])
+    created_at: dt.datetime = Field(description="When the report was saved")
+
+
+SAVED_REPORT_EXAMPLE = {
+    "report_id": REPORT_ID_EXAMPLE,
+    "label": "Week 36",
+    "date_from": "2026-09-01",
+    "date_to": "2026-09-07",
+    "employees": 173,
+    "expected_days": 69,
+    "present_days": 25,
+    "compliance": 36.2,
+    "created_at": "2026-10-08T06:45:00Z",
+}
+
+
+class SavedReportResponse(BaseResponse):
+    data: SavedReportData = Field(description="Saved report")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Report saved for review",
+                "data": SAVED_REPORT_EXAMPLE,
+            }
+        }
+    )
+
+
+class SavedReportListItem(SavedReportData):
+    reviewed: int = Field(description="Employees marked reviewed", examples=[0])
+    needs_attention: int = Field(description="Employees with missed days", examples=[44])
+    created_by: str = Field(description="Who saved the report", examples=["tcg hr"])
+
+
+class SavedReportListResponse(PaginatedResponse):
+    data: list[SavedReportListItem] = Field(description="Saved reports")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Saved reports retrieved",
+                "data": [
+                    {
+                        **SAVED_REPORT_EXAMPLE,
+                        "reviewed": 0,
+                        "needs_attention": 44,
+                        "created_by": "tcg hr",
+                    }
+                ],
+                "total": 1,
+                "limit": 50,
+                "offset": 0,
+            }
+        }
+    )
+
+
+class ReviewUpdateRequest(BaseModel):
+    reviewed: bool = Field(description="Mark reviewed or undo", examples=[True])
+    note: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="HR note, keeps the old note when left out",
+        examples=["Client site visit, confirmed by manager"],
+    )
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"reviewed": True, "note": "Client site visit, confirmed by manager"}
+        }
+    )
+
+
+class ReviewUpdateData(BaseModel):
+    employee_code: str = Field(description="Employee code", examples=["10002"])
+    reviewed: bool = Field(description="Whether HR reviewed this employee", examples=[True])
+    note: str = Field(description="HR review note", examples=["Client site visit"])
+    reviewed_by: str | None = Field(description="Who changed the review", examples=["tcg hr"])
+    reviewed_at: dt.datetime | None = Field(description="When the review changed")
+
+
+class ReviewUpdateResponse(BaseResponse):
+    data: ReviewUpdateData = Field(description="Updated review")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Review updated",
+                "data": {
+                    "employee_code": "10002",
+                    "reviewed": True,
+                    "note": "Client site visit, confirmed by manager",
+                    "reviewed_by": "tcg hr",
+                    "reviewed_at": "2026-10-08T06:50:00Z",
+                },
+            }
+        }
+    )
+
+
+class ExportRequest(BaseModel):
+    date_from: dt.date | None = Field(
+        default=None, description="Period start for a live report", examples=["2026-09-01"]
+    )
+    date_to: dt.date | None = Field(
+        default=None, description="Period end for a live report", examples=["2026-09-07"]
+    )
+    report_id: uuid.UUID | None = Field(
+        default=None, description="Saved report to export instead", examples=[None]
+    )
+    manager_name: str | None = Field(
+        default=None,
+        max_length=200,
+        description="One manager's team only",
+        examples=["Manager One"],
+    )
+    needs_attention_only: bool = Field(
+        default=False, description="Only employees with missed days", examples=[False]
+    )
+    format: ExportFormat = Field(
+        default=ExportFormat.XLSX, description="File format", examples=["xlsx"]
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "date_from": "2026-09-01",
+                "date_to": "2026-09-07",
+                "report_id": None,
+                "manager_name": "Manager One",
+                "needs_attention_only": False,
+                "format": "xlsx",
+            }
+        }
+    )

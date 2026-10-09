@@ -1,0 +1,551 @@
+import csv
+import io
+from datetime import date
+
+import asyncpg
+import httpx
+from openpyxl import load_workbook
+
+from app.common.dates import last_complete_week, local_today
+from app.report.utils import EMPLOYEE_HEADERS
+from tests.factories import (
+    TUESDAY,
+    XLSX_TYPE,
+    import_punches,
+    punch_row,
+    save_roster,
+    seed_week,
+    week_params,
+)
+
+
+async def get(
+    client: httpx.AsyncClient, path: str, headers: dict, **params: object
+) -> httpx.Response:
+    return await client.get(path, params=params, headers=headers)
+
+
+async def save_report(client: httpx.AsyncClient, headers: dict, **body: object) -> httpx.Response:
+    payload = {"date_from": "2026-09-07", "date_to": "2026-09-13", **body}
+    return await client.post("/api/reports", json=payload, headers=headers)
+
+
+class TestDashboard:
+    async def test_live_week_numbers(self, client: httpx.AsyncClient, auth_headers: dict) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await get(client, "/api/reports/dashboard", auth_headers, **week_params())
+
+        assert response.status_code == 200
+        data = response.json()["data"]
+        assert data["period"] == {
+            "date_from": "2026-09-07",
+            "date_to": "2026-09-13",
+            "report_id": None,
+            "label": None,
+        }
+        assert data["summary"] == {
+            "compliance": 40.0,
+            "expected_days": 10,
+            "present_days": 4,
+            "absent_days": 6,
+            "employees": 5,
+            "ranked_employees": 4,
+            "needs_attention": 2,
+            "absent_all_days": 1,
+            "not_scheduled": 1,
+            "reviewed": 0,
+        }
+        assert [(item["rank"], item["employee_code"]) for item in data["top"]] == [
+            (1, "10002"),
+            (1, "10005"),
+            (3, "10001"),
+            (4, "10003"),
+        ]
+        assert [item["employee_code"] for item in data["bottom"]] == [
+            "10003",
+            "10001",
+            "10002",
+            "10005",
+        ]
+        assert data["top"][1]["manager_name"] == "Unassigned"
+        assert data["weekly_trend"] == [
+            {
+                "week_start": "2026-09-07",
+                "week_end": "2026-09-13",
+                "expected_days": 10,
+                "present_days": 4,
+                "compliance": 40.0,
+            }
+        ]
+        assert data["notes"] == {"holidays": [], "unmatched_codes": 1, "roster_without_punches": 1}
+
+    async def test_manager_filter_and_holidays(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+        await client.post(
+            "/api/holidays",
+            json={"holiday_date": "2026-09-09", "description": "Festival"},
+            headers=auth_headers,
+        )
+
+        manager = await get(
+            client,
+            "/api/reports/dashboard",
+            auth_headers,
+            **week_params(manager_name="Manager One"),
+        )
+        everyone = await get(client, "/api/reports/dashboard", auth_headers, **week_params())
+
+        assert manager.json()["data"]["summary"]["compliance"] == 100.0
+        assert manager.json()["data"]["summary"]["employees"] == 2
+        summary = everyone.json()["data"]["summary"]
+        assert (summary["expected_days"], summary["present_days"]) == (8, 4)
+        assert everyone.json()["data"]["notes"]["holidays"] == [
+            {"holiday_date": "2026-09-09", "description": "Festival"}
+        ]
+
+    async def test_defaults_to_last_full_week(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await save_roster(client, auth_headers, effective_from=date(2026, 1, 1))
+        start, end = last_complete_week(local_today())
+
+        response = await get(client, "/api/reports/dashboard", auth_headers)
+
+        assert response.status_code == 200
+        assert response.json()["data"]["period"]["date_from"] == start.isoformat()
+        assert response.json()["data"]["period"]["date_to"] == end.isoformat()
+
+    async def test_bad_periods_return_400(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        no_roster = await get(client, "/api/reports/dashboard", auth_headers, **week_params())
+        await save_roster(client, auth_headers)
+        half = await get(client, "/api/reports/dashboard", auth_headers, date_from="2026-09-07")
+        reversed_range = await get(
+            client,
+            "/api/reports/dashboard",
+            auth_headers,
+            date_from="2026-09-13",
+            date_to="2026-09-07",
+        )
+        too_long = await get(
+            client,
+            "/api/reports/dashboard",
+            auth_headers,
+            date_from="2026-09-01",
+            date_to="2027-09-30",
+        )
+
+        assert no_roster.status_code == 400
+        assert "No roster covers" in no_roster.json()["error"]["message"]
+        assert half.status_code == 400
+        assert reversed_range.status_code == 400
+        assert too_long.status_code == 400
+
+    async def test_unknown_saved_report_returns_404(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await get(
+            client,
+            "/api/reports/dashboard",
+            auth_headers,
+            report_id="00000000-0000-0000-0000-000000000000",
+        )
+
+        assert response.status_code == 404
+
+    async def test_requires_token(self, client: httpx.AsyncClient) -> None:
+        response = await client.get("/api/reports/dashboard")
+
+        assert response.status_code == 401
+
+
+class TestEmployeeRows:
+    async def test_rows_filters_sorting_and_paging(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        async def codes(**params: object) -> list[str]:
+            response = await get(
+                client, "/api/reports/employees", auth_headers, **week_params(**params)
+            )
+            assert response.status_code == 200, response.text
+            return [item["employee_code"] for item in response.json()["data"]]
+
+        first = (await get(client, "/api/reports/employees", auth_headers, **week_params())).json()
+        assert first["total"] == 5
+        assert first["data"][0] == {
+            "employee_code": "10001",
+            "employee_name": "Employee One",
+            "manager_name": "Manager One",
+            "scheduled_days": 2,
+            "recorded_days": 1,
+            "missed_days": 1,
+            "compliance": 50.0,
+            "finding": "some_missed",
+            "missed_dates": ["2026-09-09"],
+            "review": None,
+        }
+        assert await codes(finding="absent_all_days") == ["10003"]
+        assert await codes(finding="not_scheduled") == ["10004"]
+        assert await codes(needs_attention="true") == ["10001", "10003"]
+        assert await codes(needs_attention="false") == ["10002", "10004", "10005"]
+        assert await codes(search="five") == ["10005"]
+        assert await codes(search="10002") == ["10002"]
+        assert await codes(manager_name="Unassigned") == ["10005"]
+        assert await codes(sort_by="compliance", sort_order="z_to_a") == [
+            "10002",
+            "10005",
+            "10001",
+            "10003",
+            "10004",
+        ]
+        assert await codes(sort_by="compliance", sort_order="a_to_z") == [
+            "10003",
+            "10001",
+            "10002",
+            "10005",
+            "10004",
+        ]
+        assert (await codes(sort_by="missed_days", sort_order="latest"))[:2] == ["10003", "10001"]
+        assert (await codes(sort_by="employee_name"))[0] == "10005"
+        assert (await codes(sort_by="manager_name"))[-1] == "10005"
+        assert await codes(limit=2, offset=2) == ["10003", "10004"]
+
+    async def test_reviewed_filter_needs_saved_report(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await get(
+            client, "/api/reports/employees", auth_headers, **week_params(reviewed="true")
+        )
+
+        assert response.status_code == 400
+
+
+class TestEmployeeDays:
+    async def test_live_day_by_day(self, client: httpx.AsyncClient, auth_headers: dict) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await get(
+            client, "/api/reports/employees/ 10001 /days", auth_headers, **week_params()
+        )
+
+        assert response.status_code == 200
+        data = response.json()["data"]
+        assert (data["scheduled_days"], data["recorded_days"], data["compliance"]) == (2, 1, 50.0)
+        assert [day["status"] for day in data["days"]] == [
+            "present",
+            "not_scheduled",
+            "absent",
+            "not_scheduled",
+            "not_scheduled",
+            "weekend",
+            "weekend",
+        ]
+        assert data["days"][0]["first_punch"] == "2026-09-07T09:05:00"
+        assert data["days"][0]["weekday"] == "monday"
+        assert data["days"][5]["first_punch"] == "2026-09-12T10:00:00"
+
+    async def test_code_not_on_roster_returns_404(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await get(
+            client, "/api/reports/employees/70002/days", auth_headers, **week_params()
+        )
+
+        assert response.status_code == 404
+
+
+class TestManagers:
+    async def test_manager_compliance_ranks(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await get(client, "/api/reports/managers", auth_headers, **week_params())
+        by_compliance = await get(
+            client,
+            "/api/reports/managers",
+            auth_headers,
+            **week_params(sort_by="compliance", sort_order="z_to_a"),
+        )
+        searched = await get(
+            client, "/api/reports/managers", auth_headers, **week_params(search="two")
+        )
+
+        assert response.json()["data"] == [
+            {
+                "rank": 2,
+                "manager_name": "Manager One",
+                "employees": 2,
+                "expected_days": 4,
+                "present_days": 3,
+                "absent_days": 1,
+                "compliance": 75.0,
+                "needs_attention": 1,
+            },
+            {
+                "rank": 3,
+                "manager_name": "Manager Two",
+                "employees": 2,
+                "expected_days": 5,
+                "present_days": 0,
+                "absent_days": 5,
+                "compliance": 0.0,
+                "needs_attention": 1,
+            },
+            {
+                "rank": 1,
+                "manager_name": "Unassigned",
+                "employees": 1,
+                "expected_days": 1,
+                "present_days": 1,
+                "absent_days": 0,
+                "compliance": 100.0,
+                "needs_attention": 0,
+            },
+        ]
+        assert [item["manager_name"] for item in by_compliance.json()["data"]] == [
+            "Unassigned",
+            "Manager One",
+            "Manager Two",
+        ]
+        assert [item["manager_name"] for item in searched.json()["data"]] == ["Manager Two"]
+
+
+class TestSavedReports:
+    async def test_saved_report_is_a_frozen_snapshot(
+        self,
+        client: httpx.AsyncClient,
+        auth_headers: dict,
+        db_conn: asyncpg.Connection,
+    ) -> None:
+        await seed_week(client, auth_headers)
+        saved = await save_report(client, auth_headers)
+        report_id = saved.json()["data"]["report_id"]
+        await import_punches(
+            client,
+            auth_headers,
+            rows=[punch_row(10003, TUESDAY)],
+            file_name="late.xlsx",
+        )
+
+        live = await get(client, "/api/reports/dashboard", auth_headers, **week_params())
+        frozen = await get(client, "/api/reports/dashboard", auth_headers, report_id=report_id)
+        frozen_days = await get(
+            client, "/api/reports/employees/10003/days", auth_headers, report_id=report_id
+        )
+
+        assert saved.status_code == 201
+        assert saved.json()["data"]["label"] == "2026-09-07 to 2026-09-13"
+        assert saved.json()["data"]["compliance"] == 40.0
+        assert live.json()["data"]["summary"]["compliance"] == 50.0
+        assert frozen.json()["data"]["summary"]["compliance"] == 40.0
+        assert frozen.json()["data"]["period"]["label"] == "2026-09-07 to 2026-09-13"
+        tuesday = frozen_days.json()["data"]["days"][1]
+        assert tuesday["status"] == "absent"
+        assert tuesday["first_punch"] == "2026-09-08T09:00:00"
+        assert await db_conn.fetchval("SELECT count(*) FROM report_employees") == 5
+
+    async def test_custom_label_and_list(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+        await save_report(client, auth_headers, label="  Week   37 ")
+
+        response = await get(client, "/api/reports", auth_headers)
+        filtered = await get(
+            client, "/api/reports", auth_headers, search="37", date_from="2026-09-10"
+        )
+        outside = await get(client, "/api/reports", auth_headers, date_to="2026-09-01")
+        by_period = await get(
+            client, "/api/reports", auth_headers, sort_by="date_from", sort_order="a_to_z"
+        )
+
+        item = response.json()["data"][0]
+        assert item["label"] == "Week 37"
+        assert (item["employees"], item["expected_days"], item["present_days"]) == (5, 10, 4)
+        assert (item["reviewed"], item["needs_attention"], item["created_by"]) == (0, 2, "tcg hr")
+        assert item["compliance"] == 40.0
+        assert filtered.json()["total"] == 1
+        assert outside.json()["total"] == 0
+        assert by_period.json()["total"] == 1
+
+    async def test_saving_without_roster_returns_400(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await save_report(client, auth_headers)
+
+        assert response.status_code == 400
+
+    async def test_list_rejects_reversed_range(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await get(
+            client, "/api/reports", auth_headers, date_from="2026-09-10", date_to="2026-09-01"
+        )
+
+        assert response.status_code == 400
+
+
+class TestReviews:
+    async def test_review_flow(self, client: httpx.AsyncClient, auth_headers: dict) -> None:
+        await seed_week(client, auth_headers)
+        report_id = (await save_report(client, auth_headers)).json()["data"]["report_id"]
+        path = f"/api/reports/{report_id}/employees/10003/review"
+
+        marked = await client.patch(
+            path, json={"reviewed": True, "note": " Client visit "}, headers=auth_headers
+        )
+        undone = await client.patch(path, json={"reviewed": False}, headers=auth_headers)
+        again = await client.patch(path, json={"reviewed": True}, headers=auth_headers)
+        dashboard = await get(client, "/api/reports/dashboard", auth_headers, report_id=report_id)
+        reviewed_rows = await get(
+            client, "/api/reports/employees", auth_headers, report_id=report_id, reviewed="true"
+        )
+        all_rows = await get(client, "/api/reports/employees", auth_headers, report_id=report_id)
+
+        assert marked.status_code == 200
+        assert marked.json()["data"]["note"] == "Client visit"
+        assert marked.json()["data"]["reviewed_by"] == "tcg hr"
+        assert undone.json()["data"]["reviewed"] is False
+        assert undone.json()["data"]["note"] == "Client visit"
+        assert again.json()["data"]["reviewed"] is True
+        assert dashboard.json()["data"]["summary"]["reviewed"] == 1
+        assert [row["employee_code"] for row in reviewed_rows.json()["data"]] == ["10003"]
+        review = next(row for row in all_rows.json()["data"] if row["employee_code"] == "10003")[
+            "review"
+        ]
+        assert review["reviewed"] is True
+        assert review["note"] == "Client visit"
+        assert review["reviewed_at"] is not None
+
+    async def test_review_errors(self, client: httpx.AsyncClient, auth_headers: dict) -> None:
+        await seed_week(client, auth_headers)
+        report_id = (await save_report(client, auth_headers)).json()["data"]["report_id"]
+
+        bad_id = await client.patch(
+            "/api/reports/nope/employees/10003/review",
+            json={"reviewed": True},
+            headers=auth_headers,
+        )
+        missing_report = await client.patch(
+            "/api/reports/00000000-0000-0000-0000-000000000000/employees/10003/review",
+            json={"reviewed": True},
+            headers=auth_headers,
+        )
+        missing_employee = await client.patch(
+            f"/api/reports/{report_id}/employees/99999/review",
+            json={"reviewed": True},
+            headers=auth_headers,
+        )
+        long_note = await client.patch(
+            f"/api/reports/{report_id}/employees/10003/review",
+            json={"reviewed": True, "note": "x" * 2001},
+            headers=auth_headers,
+        )
+
+        assert bad_id.status_code == 400
+        assert missing_report.status_code == 404
+        assert missing_employee.status_code == 404
+        assert long_note.status_code == 422
+
+
+class TestExport:
+    async def test_xlsx_export_downloads_the_workbook(
+        self, client: httpx.AsyncClient, auth_headers: dict, db_conn: asyncpg.Connection
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await client.post(
+            "/api/reports/export", json=week_params(), headers=auth_headers
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == XLSX_TYPE
+        assert response.headers["content-disposition"] == (
+            'attachment; filename="attendance_2026-09-07_2026-09-13.xlsx"'
+        )
+        assert response.headers["cache-control"] == "no-store"
+        workbook = load_workbook(io.BytesIO(response.content))
+        assert workbook.sheetnames == ["Summary", "Employees", "Missed dates", "Managers"]
+        assert (
+            await db_conn.fetchval(
+                "SELECT count(*) FROM audit_events WHERE action = 'report_exported'"
+            )
+            == 1
+        )
+
+    async def test_csv_export_downloads_employee_rows(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await client.post(
+            "/api/reports/export", json=week_params(format="csv"), headers=auth_headers
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/csv")
+        assert response.headers["content-disposition"] == (
+            'attachment; filename="attendance_2026-09-07_2026-09-13.csv"'
+        )
+        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+        assert rows[0] == EMPLOYEE_HEADERS
+        assert len(rows) == 6
+
+    async def test_manager_csv_export_for_attention_only(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await client.post(
+            "/api/reports/export",
+            json=week_params(manager_name="Manager One", needs_attention_only=True, format="csv"),
+            headers=auth_headers,
+        )
+
+        name = "attendance_2026-09-07_2026-09-13_manager-one_needs-attention.csv"
+        assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
+        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+        assert [row[0] for row in rows[1:]] == ["10001"]
+
+    async def test_saved_report_export_includes_reviews(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+        report_id = (await save_report(client, auth_headers)).json()["data"]["report_id"]
+        await client.patch(
+            f"/api/reports/{report_id}/employees/10003/review",
+            json={"reviewed": True, "note": "Checked"},
+            headers=auth_headers,
+        )
+
+        response = await client.post(
+            "/api/reports/export",
+            json={"report_id": report_id, "format": "csv"},
+            headers=auth_headers,
+        )
+
+        csv_text = response.content.decode("utf-8-sig")
+        rows = {row[0]: row for row in csv.reader(io.StringIO(csv_text))}
+        assert rows["10003"][9:] == ["Yes", "Checked"]
+        assert rows["10001"][9] == "No"
+
+    async def test_export_without_roster_returns_400(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await client.post(
+            "/api/reports/export", json=week_params(), headers=auth_headers
+        )
+
+        assert response.status_code == 400
+        assert response.json()["success"] is False

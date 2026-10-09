@@ -1,0 +1,45 @@
+{
+  "name": "attendance-app",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "bun@1.4.2",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "api:generate": "openapi-typescript api-contract.json -o src/types/api.ts && bun scripts/generate-contract.ts && prettier --write src/types/api.ts src/types/contract.ts",
+    "format": "prettier --write src scripts vite.config.ts"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "@reduxjs/toolkit": "^2.13.0",
+    "react-redux": "^9.3.0",
+    "redux-persist": "^6.0.0",
+    "react-router-dom": "^7.18.4",
+    "tailwindcss": "^4.3.3",
+    "@radix-ui/react-dialog": "^1.2.0",
+    "@radix-ui/react-tabs": "^1.1.22",
+    "axios": "^1.20.0",
+    "lucide-react": "^1.54.0",
+    "sonner": "^2.0.8",
+    "next-themes": "^0.4.6",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.7.0",
+    "class-variance-authority": "^0.7.1",
+    "motion": "^14.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "@tailwindcss/vite": "^4.3.3",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.1",
+    "prettier": "^3.6.2"
+  }
+}

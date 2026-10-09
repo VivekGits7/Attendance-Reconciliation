@@ -1,0 +1,17 @@
+services:
+  attendance-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: attendance-api
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    networks:
+      - attendance-network
+    restart: unless-stopped
+
+networks:
+  attendance-network:
+    driver: bridge

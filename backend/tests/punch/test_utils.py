@@ -1,0 +1,141 @@
+from datetime import date, datetime
+
+import pytest
+
+from app.error import BadRequestException
+from app.punch.utils import PunchRecord, parse_punches, plan_import
+from tests.factories import MONDAY, PUNCH_HEADERS, SATURDAY, punch_row
+
+
+def parse(rows: list[list[object]], max_rows: int = 100):
+    return parse_punches([tuple(PUNCH_HEADERS), *(tuple(row) for row in rows)], max_rows, 50)
+
+
+def at(day: date, clock: str) -> datetime:
+    return datetime.fromisoformat(f"{day.isoformat()}T{clock}")
+
+
+class TestParsePunches:
+    def test_parses_codes_dates_and_times(self) -> None:
+        parsed = parse([punch_row(" 0042 ", MONDAY, "09:05:00", "18:10:00", name="Card Name")])
+
+        assert parsed.error_count == 0
+        record = parsed.records[0]
+        assert record.employee_code == "0042"
+        assert record.attendance_date == MONDAY
+        assert record.first_punch == at(MONDAY, "09:05:00")
+        assert record.last_punch == at(MONDAY, "18:10:00")
+        assert parsed.card_names == {"0042": "Card Name"}
+        assert parsed.date_from == parsed.date_to == MONDAY
+
+    def test_identical_rows_collapse_into_one(self) -> None:
+        parsed = parse([punch_row(1, MONDAY), punch_row(1, MONDAY)])
+
+        assert len(parsed.records) == 1
+        assert parsed.merged_rows == 1
+        assert parsed.source_rows == 2
+
+    def test_rows_for_same_day_merge_earliest_and_latest(self) -> None:
+        parsed = parse(
+            [
+                punch_row(1, MONDAY, "10:00:00", "12:00:00"),
+                punch_row(1, MONDAY, "08:30:00", None),
+                punch_row(1, MONDAY, None, "19:45:00"),
+            ]
+        )
+
+        record = parsed.records[0]
+        assert record.first_punch == at(MONDAY, "08:30:00")
+        assert record.last_punch == at(MONDAY, "19:45:00")
+        assert parsed.merged_rows == 2
+
+    def test_single_punch_flag(self) -> None:
+        parsed = parse(
+            [
+                punch_row(1, MONDAY, "09:00:00", "09:00:00"),
+                punch_row(2, MONDAY, "09:00:00", None),
+                punch_row(3, MONDAY, "09:00:00", "17:00:00"),
+            ]
+        )
+
+        assert [record.single_punch for record in parsed.records] == [True, True, False]
+
+    @pytest.mark.parametrize(
+        "bad_row,column,message",
+        [
+            ([None, "x", 1, MONDAY, None, None], "EmployeeCode", "Employee code is required"),
+            (["1" * 101, "x", 1, MONDAY, None, None], "EmployeeCode", "Keep this under"),
+            ([1, "x", 1, "someday", None, None], "AttDate", "Use a date"),
+            ([1, "x", 1, MONDAY, "soon", None], "FirstPunch", "Use a time"),
+            ([1, "x", 1, MONDAY, None, "later"], "EndPunch", "Use a time"),
+            ([1, "x", 1, MONDAY, None, None], "FirstPunch", "At least one punch"),
+            (
+                [1, "x", 1, MONDAY, at(MONDAY, "18:00:00"), at(MONDAY, "09:00:00")],
+                "EndPunch",
+                "End punch is before",
+            ),
+            (
+                [1, "x", 1, MONDAY, at(SATURDAY, "09:00:00"), None],
+                "FirstPunch",
+                "differs from the attendance date",
+            ),
+        ],
+        ids=[
+            "no_code",
+            "long_code",
+            "bad_date",
+            "bad_first",
+            "bad_last",
+            "no_punch",
+            "end_before_first",
+            "date_mismatch",
+        ],
+    )
+    def test_invalid_rows_become_errors(
+        self, bad_row: list[object], column: str, message: str
+    ) -> None:
+        parsed = parse([bad_row])
+
+        assert parsed.error_count == 1
+        assert parsed.records == []
+        assert parsed.errors[0].column == column
+        assert message in parsed.errors[0].message
+
+    def test_csv_style_text_values(self) -> None:
+        parsed = parse([["7", "x", "1", "2026-09-07", "2026-09-07 09:15:00", "18:00:00"]])
+
+        assert parsed.records[0].first_punch == at(MONDAY, "09:15:00")
+        assert parsed.records[0].last_punch == at(MONDAY, "18:00:00")
+
+    def test_empty_file_is_rejected(self) -> None:
+        with pytest.raises(BadRequestException):
+            parse([])
+
+    def test_too_many_rows_is_rejected(self) -> None:
+        with pytest.raises(BadRequestException):
+            parse([punch_row(1, MONDAY), punch_row(2, MONDAY)], max_rows=1)
+
+
+class TestPlanImport:
+    def test_splits_new_identical_and_conflicting_days(self) -> None:
+        first = at(MONDAY, "09:00:00")
+        last = at(MONDAY, "18:00:00")
+        records = [
+            PunchRecord("1", MONDAY, first, last),
+            PunchRecord("2", MONDAY, first, last),
+            PunchRecord("3", MONDAY, first, None),
+        ]
+        existing = {
+            ("2", MONDAY): (first, last),
+            ("3", MONDAY): (first, last),
+        }
+
+        plan = plan_import(existing, records)
+
+        assert [record.employee_code for record in plan.to_add] == ["1"]
+        assert plan.skipped == 1
+        assert len(plan.conflicts) == 1
+        conflict = plan.conflicts[0]
+        assert conflict.employee_code == "3"
+        assert conflict.saved_last == last
+        assert conflict.incoming_last is None

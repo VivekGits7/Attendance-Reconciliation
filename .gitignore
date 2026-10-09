@@ -15,6 +15,24 @@ dist-ssr
 .env.*
 !.env.example
 .zed
+archive
+
+# Backend
+backend/.env
+!backend/.env.test
+backend/logs/
+backend/archive/
+backend/database/migrations/
+backend/.coverage
+backend/coverage.xml
+backend/.pytest_cache/
+backend/.deepeval/
+backend/.mypy_cache/
+backend/.ruff_cache/
+backend/__pycache__/
+backend/**/*.pyc
+backend/n8n
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
