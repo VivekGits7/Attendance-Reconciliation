@@ -14,13 +14,9 @@ const slice = createSlice({
       state.token = payload.access_token;
       state.user = payload.user;
     },
-    profileUpdated: (state, { payload }: PayloadAction<User>) => {
-      state.user = payload;
-    },
     signedOut: () => initialState,
     sessionSynced: (_state, { payload }: PayloadAction<AuthState>) => payload,
   },
 });
-export const { signedIn, signedOut, profileUpdated, sessionSynced } =
-  slice.actions;
+export const { signedIn, signedOut, sessionSynced } = slice.actions;
 export default slice.reducer;

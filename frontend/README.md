@@ -1,6 +1,6 @@
 # Attendance frontend
 
-React 19 and TypeScript with Vite, Tailwind CSS 4, Redux Toolkit and Redux Persist, React Router 7, Radix dialogs and tabs, Axios, Lucide, Sonner, next-themes, and Motion. Use Bun for dependencies and scripts.
+A single-page HR workspace built with React, TypeScript, Vite, Tailwind CSS, Redux, Axios, and Radix dialogs. The design uses a muted lavender palette, compact report controls, and responsive attendance tables.
 
 ```bash
 bun install --frozen-lockfile
@@ -8,31 +8,27 @@ bun run dev
 bun run build
 ```
 
-Set `VITE_API_URL` in `.env` using `.env.example`. The backend and S3 bucket must allow the frontend origin through CORS. Static hosting needs an SPA fallback to `index.html` for React Router paths.
+Set `VITE_API_URL` in `.env` using `.env.example`. The backend must allow the frontend origin through CORS, including `Content-Disposition` for export filenames. Static hosting needs a fallback to `index.html`.
 
-## Workspace sections
+## One workspace
 
-| Section | Features |
-| --- | --- |
-| Overview | Live or saved period, manager scope, summary, rankings, weekly trend, data notes, save and export |
-| Attendance reports | Employee findings, daily attendance, saved HR reviews, manager compliance, snapshots |
-| Employee roster | Employees, effective-dated versions, manager directory, upload, preview, approve |
-| Access-card records | Punches, import history, unmatched codes, upload, conflicts, preview, approve |
-| Holidays | Complete listing filters, add and delete |
-| Activity | Action, entity, report, employee and date filters, complete event details |
-| Files | Upload categories, upload progress, completion, downloads, deletion, existing file management |
-| Profile & service | All editable profile fields, complete account information, service version and health |
-| Sign in | OAuth2 form login, email OTP recovery, password reset, server logout |
+After sign-in, everything lives at `/`. Header navigation scrolls to sections on that page. Employee details, HR reviews, imports, exports, and saved report history open in dialogs. There are no separate feature pages, profile page, or file manager.
+
+- **Overview:** Reporting dates, reporting manager, saved reports, compliance totals, employee rankings, and weekly trends.
+- **Employee attendance:** Server search, findings, attention and review filters, sorting, pagination, daily records, and HR review notes.
+- **Source records:** Employee schedules, effective roster versions, manager directory, access-card records, import history, unmatched codes, and team compliance.
+- **Holiday calendar:** Add and remove office holidays. New reports reflect changes; snapshots retain their original data.
+- **Workspace activity:** Filtered history of imports, reports, reviews, exports, and holiday changes.
+
+Roster and access-card imports use direct multipart requests. Choose a spreadsheet in a dialog, preview the returned data and issues, and explicitly approve it before records are saved. No S3 upload IDs are required. Excel and CSV exports download directly from the backend.
+
+Sign-in uses the backend's OAuth2 form login. Session expiration returns to sign-in. Logout revokes the session on the server. Password recovery and editable profiles are absent because the backend no longer exposes them.
 
 ## Architecture
 
-- `src/components/Router.tsx` is the route source of truth. Pages load lazily under `src/layouts/Layout.tsx`.
-- Feature folders colocate pages and API clients. HTTP calls live in the API files rather than page components.
-- `src/redux/axios.ts` is the single Axios instance. It adds the bearer token to backend calls and signs out expired sessions. Direct S3 uploads send the returned form fields without auth headers.
-- Only `auth` and `app` Redux slices persist. Upload records belong to the current session and clear on logout. Cross-tab session changes sync through storage events.
-- `src/types/api.ts` contains generated OpenAPI request, response, path and query types. `src/types/contract.ts` contains generated filter metadata. Filter controls include every query parameter with the backend enum choices and constraints.
-- URL parameters store applied filters and the selected section. Lists use backend totals, limits and offsets. Record details expose all returned fields, including nested changes, warnings, missed dates and audit details.
-- Shared Radix dialogs and tabs support keyboard navigation and focus management. Pages support light/dark themes, mobile navigation, reduced motion, and loading/error/empty states.
+`src/components/Router.tsx` lazily loads sign-in and the workspace shell. `Dashboard.tsx` composes the sections. API clients remain next to their feature components and share the Axios instance in `src/redux/axios.ts`.
+
+Only auth and app preferences persist. Applied report and list filters are stored in the URL. Counts, ranking, attendance, and pagination come from the backend. The interface supports dark mode, keyboard navigation, reduced motion, and loading, error, and empty states.
 
 ## Refresh the API contract
 
@@ -42,17 +38,15 @@ From `backend/`, export the registered app contract without connecting to the da
 guvrun -c 'import json; from pathlib import Path; from app.main import app; Path("../frontend/api-contract.json").write_text(json.dumps(app.openapi(), indent=2) + "\n")'
 ```
 
-Then run from `frontend/`:
+Then from `frontend/`:
 
 ```bash
 bun run api:generate
 bun run build
 ```
 
-The backend contract is the source of truth. Regenerate it whenever endpoint fields or filters change and update the corresponding feature workflow if a new endpoint is introduced. [API_COVERAGE.md](API_COVERAGE.md) maps the current 35 endpoints and all query parameters to their UI sections.
+The generated request, response, and filter types reflect the active backend. [API_COVERAGE.md](API_COVERAGE.md) maps endpoints to the single-page workspace.
 
 ## Validation
 
-`bun run build` checks TypeScript and generates the production bundle. `bun run format` formats source files. No frontend test suite is included, as requested. Backend tests stay under `backend/tests/`.
-
-The browser never calculates attendance or connects directly to PostgreSQL. Report snapshots preserve their original data; reviews need a saved report ID. Manager autocomplete searches partial names, then applies the selected full manager name. Dates default to the last complete Monday–Sunday week for reports.
+`bun run build` checks TypeScript and builds production assets. `bun run format` formats source files. Browser checks can use OpenAPI example fixtures to inspect layouts and interactions without touching real records. No frontend test suite is included.

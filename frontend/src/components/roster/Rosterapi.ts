@@ -3,14 +3,14 @@ import { get } from "@/utils/api";
 import type { Query, Schema } from "@/types/contracts";
 
 export const rosterApi = {
-  preview: async (body: Schema<"RosterFileRequest">) =>
+  preview: async (body: FormData) =>
     (
       await axiosInstance.post<Schema<"RosterPreviewResponse">>(
         "/api/roster/preview",
         body,
       )
     ).data,
-  save: async (body: Schema<"RosterFileRequest">) =>
+  save: async (body: FormData) =>
     (
       await axiosInstance.post<Schema<"RosterVersionResponse">>(
         "/api/roster/versions",

@@ -1,6 +1,6 @@
 # TCG Attendance Reconciliation
 
-React dashboard and FastAPI backend for roster versions, access-card imports, holidays, attendance compliance, saved reports, HR reviews, exports, and activity history.
+Single-page React workspace and FastAPI backend for roster versions, access-card imports, holidays, attendance compliance, saved reports, HR reviews, exports, and activity history.
 
 ## Run locally
 
@@ -14,7 +14,7 @@ bun run dev
 ```
 
 ```env
-VITE_API_URL=http://localhost:8000
+VITE_API_URL=http://127.0.0.1:8000
 ```
 
 Start the backend separately:
@@ -40,11 +40,11 @@ Spreadsheet parsing, matching, reporting rules, ranking, filters, and pagination
 
 ## Frontend
 
-The React application lives in `frontend/` and uses TypeScript, Vite, Tailwind CSS 4, Redux Toolkit, Redux Persist, React Router, Axios, Radix primitives, Lucide, Sonner, next-themes, and Motion. Bun manages frontend dependencies and commands.
+The React application lives in `frontend/` and uses TypeScript, Vite, Tailwind CSS 4, Redux Toolkit, Redux Persist, React Router, Axios, Radix primitives, Lucide, Sonner, and next-themes. Bun manages frontend dependencies and commands.
 
-Lazy-loaded pages and their typed API clients live together in `frontend/src/components/<feature>/`. Shared UI components cover filters, tables, dialogs, pagination, loading, and errors. `frontend/src/components/Router.tsx` defines routes, and `frontend/src/redux/axios.ts` configures the single HTTP client.
+The workspace sections and their typed API clients live together in `frontend/src/components/<feature>/`. Shared UI components cover filters, tables, dialogs, pagination, loading, and errors. `frontend/src/components/Router.tsx` defines routes, and `frontend/src/redux/axios.ts` configures the single HTTP client.
 
-The frontend integrates all 35 active endpoints and all 105 query parameters, including filters, sorting, pagination, upload metadata, and employee day scope. See [frontend/API_COVERAGE.md](frontend/API_COVERAGE.md) for the endpoint mapping and [frontend/README.md](frontend/README.md) for architecture and contract regeneration.
+After sign-in, all features live on one page at `/`. Header links scroll to overview, employee attendance, source records, holidays, and activity. Details, reviews, direct spreadsheet imports, saved history, and file exports open in dialogs. Profile, password recovery, and S3 file management have been removed to match the active backend. See [frontend/API_COVERAGE.md](frontend/API_COVERAGE.md) for the current endpoint mapping and [frontend/README.md](frontend/README.md) for architecture and contract regeneration.
 
 The admin session persists in local storage. A 401 response clears it, and session changes sync across tabs. Logout revokes the token through the backend. Never expose database or JWT credentials through a `VITE_` variable.
 

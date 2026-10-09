@@ -9,66 +9,6 @@ export const contract: Record<string, EndpointContract> = {
     summary: "Log out",
     filters: [],
   },
-  "POST /api/auth/send-otp": {
-    summary: "Send password reset OTP",
-    filters: [],
-  },
-  "POST /api/auth/verify-otp": {
-    summary: "Verify password reset OTP",
-    filters: [],
-  },
-  "POST /api/auth/set-password": {
-    summary: "Set a new password",
-    filters: [],
-  },
-  "GET /api/auth/profile": {
-    summary: "Get profile",
-    filters: [],
-  },
-  "PUT /api/auth/profile": {
-    summary: "Update profile",
-    filters: [],
-  },
-  "GET /api/uploads/presigned-url": {
-    summary: "Create S3 upload URL",
-    filters: [
-      {
-        name: "file_name",
-        description: "Original file name",
-        type: "string",
-        required: true,
-        minLength: 1,
-        maxLength: 500,
-      },
-      {
-        name: "file_type",
-        description: "File MIME type",
-        type: "string",
-        required: true,
-        minLength: 1,
-        maxLength: 150,
-      },
-      {
-        name: "folder",
-        description: "File category, uploads, avatars, documents, or audio",
-        type: "string",
-        options: ["uploads", "avatars", "documents", "audio"],
-        required: false,
-      },
-    ],
-  },
-  "POST /api/uploads/{file_upload_id}/complete": {
-    summary: "Confirm S3 upload",
-    filters: [],
-  },
-  "GET /api/uploads/{file_upload_id}/download-url": {
-    summary: "Create S3 download URL",
-    filters: [],
-  },
-  "DELETE /api/uploads/{file_upload_id}": {
-    summary: "Delete uploaded file",
-    filters: [],
-  },
   "POST /api/roster/preview": {
     summary: "Preview a roster file",
     filters: [],

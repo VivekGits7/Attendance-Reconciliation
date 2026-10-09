@@ -3,14 +3,14 @@ import { get } from "@/utils/api";
 import type { Query, Schema } from "@/types/contracts";
 
 export const punchApi = {
-  preview: async (body: Schema<"PunchFileRequest">) =>
+  preview: async (body: FormData) =>
     (
       await axiosInstance.post<Schema<"PunchPreviewResponse">>(
         "/api/punches/imports/preview",
         body,
       )
     ).data,
-  import: async (body: Schema<"PunchFileRequest">) =>
+  import: async (body: FormData) =>
     (
       await axiosInstance.post<Schema<"PunchImportResponse">>(
         "/api/punches/imports",

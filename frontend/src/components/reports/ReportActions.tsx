@@ -1,71 +1,52 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Download, Save } from "lucide-react";
+import { Download, Save, Check } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
-import {
-  Badge,
-  ErrorNotice,
-  Field,
-  Input,
-  Select,
-} from "@/components/ui/primitives";
-import { ManagerInput } from "@/components/ui/filters";
-import { RecordDetails } from "@/components/ui/data";
+import { ErrorNotice, Field, Input, Select } from "@/components/ui/primitives";
 import { errorMessage } from "@/redux/axios";
-import { lastWeek } from "@/utils/format";
 import { showToast } from "@/utils/toast";
 import type { FilterValues, Schema } from "@/types/contracts";
 
 export function ReportActions({
-  scope = {},
+  scope,
   onSaved,
+  onExported,
+  disabled = false,
 }: {
-  scope?: FilterValues;
-  onSaved?: () => void;
+  scope: FilterValues;
+  onSaved: (report: Schema<"SavedReportData">) => void;
+  onExported: () => void;
+  disabled?: boolean;
 }) {
-  const navigate = useNavigate();
   const [mode, setMode] = useState<"save" | "export" | null>(null);
-  const [form, setForm] = useState<FilterValues>({});
-  const [error, setError] = useState("");
+  const [name, setName] = useState("");
+  const [format, setFormat] = useState<Schema<"ExportFormat">>("xlsx");
+  const [attention, setAttention] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<Schema<"ExportData">>();
-  const [expiresAt, setExpiresAt] = useState(0);
-  const [saved, setSaved] = useState<Schema<"SavedReportData">>();
-  const open = (value: "save" | "export") => {
-    setMode(value);
-    setForm({
-      ...lastWeek(),
-      ...scope,
-      format: "xlsx",
-      needs_attention_only: "false",
-      label: "",
-    });
-    setResult(undefined);
-    setSaved(undefined);
+  const [error, setError] = useState("");
+  const open = (next: typeof mode) => {
     setError("");
+    setName("");
+    setMode(next);
   };
-  const set = (field: string, value: string) =>
-    setForm((previous) => ({ ...previous, [field]: value }));
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => open("export")}>
-          <Download className="size-4" />
-          Export
+        <Button
+          variant="secondary"
+          disabled={disabled || Boolean(scope.report_id)}
+          onClick={() => open("save")}
+          title={scope.report_id ? "This report is already saved" : undefined}
+        >
+          <Save size={15} /> Save for review
         </Button>
         <Button
-          onClick={() => open("save")}
-          disabled={Boolean(scope.report_id)}
-          title={
-            scope.report_id
-              ? "Open a live report to save a new snapshot"
-              : undefined
-          }
+          variant="secondary"
+          disabled={disabled}
+          onClick={() => open("export")}
         >
-          <Save className="size-4" />
-          Save snapshot
+          <Download size={15} /> Export report
         </Button>
       </div>
       <Modal
@@ -75,60 +56,39 @@ export function ReportActions({
         }}
         title={
           mode === "save"
-            ? "Save attendance snapshot"
+            ? "Save this report for review"
             : "Export attendance report"
         }
-        description={
-          mode === "save"
-            ? "Snapshots include all employees for these dates. Save once, then record HR reviews against the snapshot."
-            : "Create an Excel workbook or CSV using a live date range or saved snapshot."
-        }
+        description={`${scope.date_from} — ${scope.date_to}${scope.manager_name ? ` · ${scope.manager_name}` : " · All teams"}`}
       >
         <form
-          className="space-y-5"
+          className="mx-auto max-w-xl space-y-5"
           onSubmit={async (event) => {
             event.preventDefault();
             setBusy(true);
             setError("");
-            setResult(undefined);
-            setSaved(undefined);
             try {
-              if (
-                !(mode === "export" && form.report_id) &&
-                Boolean(form.date_from) !== Boolean(form.date_to)
-              )
-                throw new Error("Choose both start and end dates.");
-              if (
-                !(mode === "export" && form.report_id) &&
-                form.date_from &&
-                form.date_to &&
-                form.date_from > form.date_to
-              )
-                throw new Error("Start date must be before end date.");
               if (mode === "save") {
                 const response = await reportApi.save({
-                  date_from: form.date_from ?? "",
-                  date_to: form.date_to ?? "",
-                  label: form.label?.trim() || null,
+                  date_from: scope.date_from,
+                  date_to: scope.date_to,
+                  label: name.trim() || null,
                 });
-                setSaved(response.data);
-                onSaved?.();
-                showToast(response.message);
+                onSaved(response.data);
+                showToast("Report saved. You can now record HR reviews.");
               } else {
-                const response = await reportApi.export({
-                  date_from: form.date_from || null,
-                  date_to: form.date_to || null,
-                  report_id: form.report_id || null,
-                  manager_name: form.manager_name?.trim() || null,
-                  format: form.format as Schema<"ExportFormat">,
-                  needs_attention_only: form.needs_attention_only === "true",
+                await reportApi.export({
+                  date_from: scope.date_from,
+                  date_to: scope.date_to,
+                  report_id: scope.report_id || null,
+                  manager_name: scope.manager_name || null,
+                  format,
+                  needs_attention_only: attention,
                 });
-                setResult(response.data);
-                setExpiresAt(
-                  Date.now() + response.data.expires_in_seconds * 1000,
-                );
-                showToast(response.message);
+                onExported();
+                showToast("Your report is ready to download.");
               }
+              setMode(null);
             } catch (reason) {
               setError(errorMessage(reason));
             } finally {
@@ -136,118 +96,53 @@ export function ReportActions({
             }
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="From date">
-              <Input
-                type="date"
-                required={mode === "save"}
-                value={form.date_from ?? ""}
-                onChange={(event) => set("date_from", event.target.value)}
-                disabled={mode === "export" && Boolean(form.report_id)}
-              />
-            </Field>
-            <Field label="To date">
-              <Input
-                type="date"
-                required={mode === "save"}
-                value={form.date_to ?? ""}
-                onChange={(event) => set("date_to", event.target.value)}
-                disabled={mode === "export" && Boolean(form.report_id)}
-              />
-            </Field>
-          </div>
           {mode === "save" ? (
-            <Field
-              label="Snapshot label"
-              hint="Optional, up to 200 characters."
-            >
-              <Input
-                value={form.label ?? ""}
-                maxLength={200}
-                onChange={(event) => set("label", event.target.value)}
-              />
-            </Field>
-          ) : (
             <>
               <Field
-                label="Saved report ID"
-                hint="Optional. A saved report takes precedence over the date range."
+                label="Report name"
+                hint="Optional. Give this period a name you’ll recognise."
               >
                 <Input
-                  value={form.report_id ?? ""}
-                  onChange={(event) => set("report_id", event.target.value)}
+                  placeholder="e.g. October · Week 1"
+                  maxLength={200}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                 />
               </Field>
-              <Field label="Manager" hint="Leave blank to export all teams.">
-                <ManagerInput
-                  value={form.manager_name ?? ""}
-                  scope={form}
-                  onChange={(value) => set("manager_name", value)}
-                />
+              <p className="text-sm leading-6 text-muted-foreground">
+                A snapshot keeps attendance for all teams at the time you save.
+                HR reviews and notes stay attached to this report.
+              </p>
+            </>
+          ) : (
+            <>
+              <Field label="File format">
+                <Select
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value as typeof format)}
+                >
+                  <option value="xlsx">
+                    Excel workbook · Summary, employees, missed dates & managers
+                  </option>
+                  <option value="csv">CSV · Employee attendance</option>
+                </Select>
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="File format">
-                  <Select
-                    value={form.format}
-                    onChange={(event) => set("format", event.target.value)}
-                  >
-                    <option value="xlsx">Excel workbook (.xlsx)</option>
-                    <option value="csv">CSV (.csv)</option>
-                  </Select>
-                </Field>
-                <Field label="Employees to include">
-                  <Select
-                    value={form.needs_attention_only}
-                    onChange={(event) =>
-                      set("needs_attention_only", event.target.value)
-                    }
-                  >
-                    <option value="false">All employees</option>
-                    <option value="true">
-                      Only employees with missed days
-                    </option>
-                  </Select>
-                </Field>
-              </div>
+              <label className="flex min-h-11 items-center gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={attention}
+                  onChange={(e) => setAttention(e.target.checked)}
+                />{" "}
+                Only include employees who need attention
+              </label>
             </>
           )}
           {error && <ErrorNotice error={error} />}
-          <Button type="submit" busy={busy} disabled={Boolean(saved)}>
-            {mode === "save" ? "Save snapshot" : "Generate export"}
+          <Button type="submit" busy={busy}>
+            {mode === "save" ? <Check size={16} /> : <Download size={16} />}
+            {mode === "save" ? "Save & start reviewing" : "Download report"}
           </Button>
-          {saved && (
-            <div className="space-y-4">
-              <Badge tone="good">Snapshot saved</Badge>
-              <RecordDetails value={saved} />
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setMode(null);
-                  navigate(
-                    `/reports?tab=employees&employees.report_id=${encodeURIComponent(saved.report_id)}`,
-                  );
-                }}
-              >
-                Open snapshot & review employees
-              </Button>
-            </div>
-          )}
-          {result && (
-            <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-4">
-              <a
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white dark:text-slate-950"
-                href={result.file_url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Download className="size-4" />
-                Download {result.file_name}
-              </a>
-              <p className="text-xs text-muted-foreground">
-                Link expires {new Date(expiresAt).toLocaleString()}.
-              </p>
-            </div>
-          )}
         </form>
       </Modal>
     </>

@@ -19,6 +19,7 @@ export interface paths {
      *
      *     - **username**: account email, required
      *     - **password**: account password, required
+     *     - admin accounts are added with the admin scripts, there is no signup or password reset API
      */
     post: operations["login_api_auth_login_post"];
     delete?: never;
@@ -49,199 +50,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/auth/send-otp": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Send password reset OTP
-     * @description Send a password reset code when the account exists.
-     *
-     *     - **email**: account email, required
-     *     - always returns the same message so account existence stays private
-     */
-    post: operations["send_otp_api_auth_send_otp_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/auth/verify-otp": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Verify password reset OTP
-     * @description Verify the password reset code before accepting a new password.
-     *
-     *     - **email**: account email, required
-     *     - **otp**: six digit code, required
-     */
-    post: operations["verify_otp_code_api_auth_verify_otp_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/auth/set-password": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Set a new password
-     * @description Replace the account password after OTP verification.
-     *
-     *     - **email**: verified account email, required
-     *     - **password**: required, 8 to 72 characters with uppercase, lowercase, and number characters
-     */
-    post: operations["set_password_api_auth_set_password_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/auth/profile": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get profile
-     * @description Return the authenticated user's profile.
-     *
-     *     - requires a valid bearer token
-     */
-    get: operations["get_profile_api_auth_profile_get"];
-    /**
-     * Update profile
-     * @description Update fields on the authenticated user's profile.
-     *
-     *     - **full_name**: optional display name, 2 to 120 characters
-     *     - **phone**: optional phone number, 7 to 20 characters
-     *     - **avatar_url**: optional S3 avatar URL
-     */
-    put: operations["update_profile_api_auth_profile_put"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/uploads/presigned-url": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Create S3 upload URL
-     * @description Create a presigned form for uploading directly to S3.
-     *
-     *     - **file_name**: original file name, required
-     *     - **file_type**: MIME type, required and must be supported
-     *     - **folder**: optional, uploads, avatars, documents, or audio, defaults to uploads
-     *     - requires a valid bearer token
-     */
-    get: operations["create_upload_url_api_uploads_presigned_url_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/uploads/{file_upload_id}/complete": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Confirm S3 upload
-     * @description Verify an uploaded S3 object and mark its database record complete.
-     *
-     *     - **file_upload_id**: upload record UUID, passed in the path
-     *     - call after the frontend finishes the S3 form upload
-     */
-    post: operations["complete_upload_api_uploads__file_upload_id__complete_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/uploads/{file_upload_id}/download-url": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Create S3 download URL
-     * @description Create a temporary URL for downloading the authenticated user's file.
-     *
-     *     - **file_upload_id**: upload record UUID, passed in the path
-     *     - only completed uploads can be downloaded
-     */
-    get: operations["create_download_url_api_uploads__file_upload_id__download_url_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/uploads/{file_upload_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Delete uploaded file
-     * @description Delete the authenticated user's file from S3 and mark it deleted.
-     *
-     *     - **file_upload_id**: upload record UUID, passed in the path
-     *     - removes the S3 object before changing the database status
-     */
-    delete: operations["delete_uploaded_file_api_uploads__file_upload_id__delete"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/roster/preview": {
     parameters: {
       query?: never;
@@ -255,10 +63,11 @@ export interface paths {
      * Preview a roster file
      * @description Parse a roster file and compare it with the roster effective on that date. Nothing is saved.
      *
-     *     - **file_upload_id**: id of a completed upload, required, xlsx or csv
-     *     - **effective_from**: first day the roster applies, required
+     *     - **file**: roster file, required, xlsx or csv, sent as multipart form data
+     *     - **effective_from**: first day the roster applies, required, a date like 2026-09-01
      *     - columns are Emp Code, Name, Manager Name, Base Location, Office Location, Monday to Friday
      *     - weekday cells must be Yes or blank, Manager Name is optional
+     *     - files above the import size limit are rejected with 413
      */
     post: operations["preview_roster_file_api_roster_preview_post"];
     delete?: never;
@@ -290,10 +99,11 @@ export interface paths {
      * Save a roster version
      * @description Save a roster file as a new version effective from the given date.
      *
-     *     - **file_upload_id**: id of a completed upload, required
-     *     - **effective_from**: first day the roster applies, required
+     *     - **file**: roster file, required, xlsx or csv, sent as multipart form data
+     *     - **effective_from**: first day the roster applies, required, a date like 2026-09-01
      *     - returns 201 for a new version, or 200 with duplicate true for the same file and date
      *     - rejects files that still have errors in the preview
+     *     - files above the import size limit are rejected with 413
      */
     post: operations["create_roster_version_api_roster_versions_post"];
     delete?: never;
@@ -371,10 +181,11 @@ export interface paths {
      * Preview an access card file
      * @description Parse an access card file and check it against saved punches and the roster. Nothing is saved.
      *
-     *     - **file_upload_id**: id of a completed upload, required, xlsx or csv
+     *     - **file**: access card file, required, xlsx or csv, sent as multipart form data
      *     - columns are EmployeeCode, EmployeeName, Cardno, AttDate, FirstPunch, EndPunch
      *     - csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00
      *     - needs at least one saved roster version
+     *     - files above the import size limit are rejected with 413
      */
     post: operations["preview_punch_file_api_punches_imports_preview_post"];
     delete?: never;
@@ -405,7 +216,7 @@ export interface paths {
      * Import an access card file
      * @description Import an access card file. The whole file is saved or nothing is.
      *
-     *     - **file_upload_id**: id of a completed upload, required
+     *     - **file**: access card file, required, xlsx or csv, sent as multipart form data
      *     - identical days already saved are skipped
      *     - returns 200 with duplicate true when this exact file was imported before
      *     - returns 409 when any saved day would get different times
@@ -701,7 +512,7 @@ export interface paths {
     put?: never;
     /**
      * Export a report
-     * @description Build an Excel or CSV file, upload it to S3 and return a temporary download link.
+     * @description Build an Excel or CSV report and send it straight back as a file download.
      *
      *     - **date_from**, **date_to**: optional live period, both or neither
      *     - **report_id**: optional saved report, overrides the dates
@@ -709,7 +520,7 @@ export interface paths {
      *     - **needs_attention_only**: optional, defaults to false
      *     - **format**: xlsx or csv, defaults to xlsx
      *     - xlsx has Summary, Employees, Missed dates and Managers sheets, csv has Employees only
-     *     - regenerating the same export replaces the old S3 file
+     *     - the file name comes back in the Content-Disposition header
      */
     post: operations["post_export_api_reports_export_post"];
     delete?: never;
@@ -1023,7 +834,7 @@ export interface components {
      * AuthResponse
      * @example {
      *       "access_token": "eyJhbGciOiJIUzI1NiJ9.example",
-     *       "message": "Authentication successful",
+     *       "message": "Login successful",
      *       "success": true,
      *       "token_type": "bearer",
      *       "user": {
@@ -1031,7 +842,6 @@ export interface components {
      *         "email": "tcg.hr@example.com",
      *         "full_name": "tcg hr",
      *         "is_active": true,
-     *         "is_verified": false,
      *         "updated_at": "2026-10-08T12:00:00+00:00",
      *         "user_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
      *       }
@@ -1063,31 +873,8 @@ export interface components {
        * @example bearer
        */
       token_type: string;
-      /** @description Authenticated user profile */
+      /** @description Authenticated user */
       user: components["schemas"]["UserData"];
-    };
-    /**
-     * BadGatewayResponse
-     * @example {
-     *       "error": {
-     *         "code": "EXTERNAL_SERVICE_ERROR",
-     *         "message": "External service failed",
-     *         "status_code": 502,
-     *         "status_message": "BAD GATEWAY"
-     *       },
-     *       "success": false
-     *     }
-     */
-    BadGatewayResponse: {
-      /**
-       * Success
-       * @description Whether the request succeeded
-       * @default false
-       * @example false
-       */
-      success: boolean;
-      /** @description Error information */
-      error: components["schemas"]["ErrorBody"];
     };
     /**
      * BadRequestResponse
@@ -1112,6 +899,29 @@ export interface components {
       /** @description Error information */
       error: components["schemas"]["ErrorBody"];
     };
+    /** Body_create_punch_import_api_punches_imports_post */
+    Body_create_punch_import_api_punches_imports_post: {
+      /**
+       * File
+       * @description Access card file, xlsx or csv
+       */
+      file: string;
+    };
+    /** Body_create_roster_version_api_roster_versions_post */
+    Body_create_roster_version_api_roster_versions_post: {
+      /**
+       * File
+       * @description Roster file, xlsx or csv
+       */
+      file: string;
+      /**
+       * Effective From
+       * Format: date
+       * @description First day this roster applies
+       * @example 2026-09-01
+       */
+      effective_from: string;
+    };
     /** Body_login_api_auth_login_post */
     Body_login_api_auth_login_post: {
       /** Grant Type */
@@ -1135,6 +945,29 @@ export interface components {
        * Format: password
        */
       client_secret?: string | null;
+    };
+    /** Body_preview_punch_file_api_punches_imports_preview_post */
+    Body_preview_punch_file_api_punches_imports_preview_post: {
+      /**
+       * File
+       * @description Access card file, xlsx or csv
+       */
+      file: string;
+    };
+    /** Body_preview_roster_file_api_roster_preview_post */
+    Body_preview_roster_file_api_roster_preview_post: {
+      /**
+       * File
+       * @description Roster file, xlsx or csv
+       */
+      file: string;
+      /**
+       * Effective From
+       * Format: date
+       * @description First day this roster applies
+       * @example 2026-09-01
+       */
+      effective_from: string;
     };
     /**
      * ConflictResponse
@@ -1307,81 +1140,6 @@ export interface components {
       | "holiday"
       | "weekend"
       | "not_on_roster";
-    /**
-     * DeleteFileResponse
-     * @example {
-     *       "message": "File deleted successfully",
-     *       "success": true
-     *     }
-     */
-    DeleteFileResponse: {
-      /**
-       * Success
-       * @description Whether the request succeeded
-       * @example true
-       */
-      success: boolean;
-      /**
-       * Message
-       * @description Result message
-       * @example Request completed successfully
-       */
-      message: string;
-    };
-    /** DownloadUrlData */
-    DownloadUrlData: {
-      /**
-       * Download Url
-       * @description Temporary S3 download URL
-       */
-      download_url: string;
-      /**
-       * Expires In
-       * @description Download URL lifetime in seconds
-       * @example 3600
-       */
-      expires_in: number;
-      /**
-       * File Name
-       * @description Original file name
-       * @example attendance.xlsx
-       */
-      file_name: string;
-      /**
-       * Content Type
-       * @description Stored file MIME type
-       */
-      content_type: string;
-    };
-    /**
-     * DownloadUrlResponse
-     * @example {
-     *       "data": {
-     *         "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-     *         "download_url": "https://example-bucket.s3.amazonaws.com/object?signature=example",
-     *         "expires_in": 3600,
-     *         "file_name": "attendance.xlsx"
-     *       },
-     *       "message": "Download URL created successfully",
-     *       "success": true
-     *     }
-     */
-    DownloadUrlResponse: {
-      /**
-       * Success
-       * @description Whether the request succeeded
-       * @example true
-       */
-      success: boolean;
-      /**
-       * Message
-       * @description Result message
-       * @example Request completed successfully
-       */
-      message: string;
-      /** @description Temporary download details */
-      data: components["schemas"]["DownloadUrlData"];
-    };
     /** EmployeeDaysData */
     EmployeeDaysData: {
       /**
@@ -1524,26 +1282,6 @@ export interface components {
        */
       type: string;
     };
-    /** ExportData */
-    ExportData: {
-      /**
-       * File Name
-       * @description Download file name
-       * @example attendance_2026-09-01_2026-09-07_manager-one.xlsx
-       */
-      file_name: string;
-      /**
-       * File Url
-       * @description Temporary download link
-       */
-      file_url: string;
-      /**
-       * Expires In Seconds
-       * @description Link lifetime in seconds
-       * @example 3600
-       */
-      expires_in_seconds: number;
-    };
     /**
      * ExportFormat
      * @enum {string}
@@ -1598,34 +1336,6 @@ export interface components {
        */
       format: components["schemas"]["ExportFormat"];
     };
-    /**
-     * ExportResponse
-     * @example {
-     *       "data": {
-     *         "expires_in_seconds": 3600,
-     *         "file_name": "attendance_2026-09-01_2026-09-07_manager-one.xlsx",
-     *         "file_url": "https://bucket.s3.ap-south-1.amazonaws.com/exports/attendance/attendance_2026-09-01_2026-09-07_manager-one.xlsx?X-Amz-Signature=example"
-     *       },
-     *       "message": "Export ready",
-     *       "success": true
-     *     }
-     */
-    ExportResponse: {
-      /**
-       * Success
-       * @description Whether the request succeeded
-       * @example true
-       */
-      success: boolean;
-      /**
-       * Message
-       * @description Result message
-       * @example Request completed successfully
-       */
-      message: string;
-      /** @description Export file */
-      data: components["schemas"]["ExportData"];
-    };
     /** FileIssueData */
     FileIssueData: {
       /**
@@ -1647,93 +1357,6 @@ export interface components {
        */
       message: string;
     };
-    /** FileUploadData */
-    FileUploadData: {
-      /**
-       * File Upload Id
-       * @description Upload record UUID
-       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
-       */
-      file_upload_id: string;
-      /**
-       * File Name
-       * @description Original file name
-       * @example attendance.xlsx
-       */
-      file_name: string;
-      /**
-       * Content Type
-       * @description Validated file MIME type
-       * @example application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-       */
-      content_type: string;
-      /**
-       * File Size
-       * @description File size in bytes
-       * @example 1048576
-       */
-      file_size?: number | null;
-      /**
-       * @description S3 file category
-       * @example documents
-       */
-      folder: components["schemas"]["UploadFolder"];
-      /**
-       * @description Upload lifecycle status
-       * @example uploaded
-       */
-      status: components["schemas"]["FileUploadStatus"];
-      /**
-       * Created At
-       * @description Record creation time
-       * @example 2026-10-08T12:00:00+00:00
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * @description Record update time
-       * @example 2026-10-08T12:01:00+00:00
-       */
-      updated_at: string;
-    };
-    /**
-     * FileUploadResponse
-     * @example {
-     *       "data": {
-     *         "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-     *         "created_at": "2026-10-08T12:00:00+00:00",
-     *         "file_name": "attendance.xlsx",
-     *         "file_size": 1048576,
-     *         "file_upload_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-     *         "folder": "documents",
-     *         "status": "uploaded",
-     *         "updated_at": "2026-10-08T12:01:00+00:00"
-     *       },
-     *       "message": "Upload confirmed successfully",
-     *       "success": true
-     *     }
-     */
-    FileUploadResponse: {
-      /**
-       * Success
-       * @description Whether the request succeeded
-       * @example true
-       */
-      success: boolean;
-      /**
-       * Message
-       * @description Result message
-       * @example Request completed successfully
-       */
-      message: string;
-      /** @description Stored upload metadata */
-      data: components["schemas"]["FileUploadData"];
-    };
-    /**
-     * FileUploadStatus
-     * @enum {string}
-     */
-    FileUploadStatus: "pending" | "uploaded" | "deleted";
     /**
      * Finding
      * @enum {string}
@@ -2118,110 +1741,28 @@ export interface components {
       /** @description Error information */
       error: components["schemas"]["ErrorBody"];
     };
-    /** PresignedUploadData */
-    PresignedUploadData: {
-      /**
-       * File Upload Id
-       * @description Upload record UUID
-       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
-       */
-      file_upload_id: string;
-      /**
-       * Object Key
-       * @description S3 object key to store with the file metadata
-       * @example documents/user-id/20261008_uuid.pdf
-       */
-      object_key: string;
-      /**
-       * Upload Url
-       * @description S3 URL that accepts the form upload
-       */
-      upload_url: string;
-      /**
-       * Fields
-       * @description Form fields sent with the S3 upload
-       */
-      fields: {
-        [key: string]: string;
-      };
-      /**
-       * Expires In
-       * @description Upload URL lifetime in seconds
-       * @example 3600
-       */
-      expires_in: number;
-      /**
-       * Max File Size
-       * @description Maximum allowed file size in bytes
-       * @example 20971520
-       */
-      max_file_size: number;
-    };
     /**
-     * PresignedUploadResponse
+     * PayloadTooLargeResponse
      * @example {
-     *       "data": {
-     *         "expires_in": 3600,
-     *         "fields": {
-     *           "key": "documents/user-id/20261008_uuid.pdf"
-     *         },
-     *         "file_upload_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-     *         "max_file_size": 20971520,
-     *         "object_key": "documents/user-id/20261008_uuid.pdf",
-     *         "upload_url": "https://example-bucket.s3.amazonaws.com/"
+     *       "error": {
+     *         "code": "PAYLOAD_TOO_LARGE",
+     *         "message": "The file is larger than the import limit",
+     *         "status_code": 413,
+     *         "status_message": "PAYLOAD TOO LARGE"
      *       },
-     *       "message": "Upload URL created successfully",
-     *       "success": true
+     *       "success": false
      *     }
      */
-    PresignedUploadResponse: {
+    PayloadTooLargeResponse: {
       /**
        * Success
        * @description Whether the request succeeded
-       * @example true
+       * @default false
+       * @example false
        */
       success: boolean;
-      /**
-       * Message
-       * @description Result message
-       * @example Request completed successfully
-       */
-      message: string;
-      /** @description Presigned upload details */
-      data: components["schemas"]["PresignedUploadData"];
-    };
-    /**
-     * ProfileResponse
-     * @example {
-     *       "data": {
-     *         "created_at": "2026-10-08T12:00:00+00:00",
-     *         "email": "tcg.hr@example.com",
-     *         "full_name": "tcg hr",
-     *         "is_active": true,
-     *         "is_verified": true,
-     *         "phone": "+91 9876543210",
-     *         "updated_at": "2026-10-08T12:00:00+00:00",
-     *         "user_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-     *       },
-     *       "message": "Profile retrieved successfully",
-     *       "success": true
-     *     }
-     */
-    ProfileResponse: {
-      /**
-       * Success
-       * @description Whether the request succeeded
-       * @example true
-       */
-      success: boolean;
-      /**
-       * Message
-       * @description Result message
-       * @example Request completed successfully
-       */
-      message: string;
-      /** @description User profile */
-      data: components["schemas"]["UserData"];
+      /** @description Error information */
+      error: components["schemas"]["ErrorBody"];
     };
     /** PunchConflictData */
     PunchConflictData: {
@@ -2258,21 +1799,6 @@ export interface components {
        * @description Last punch in the new file
        */
       incoming_last: string | null;
-    };
-    /**
-     * PunchFileRequest
-     * @example {
-     *       "file_upload_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-     *     }
-     */
-    PunchFileRequest: {
-      /**
-       * File Upload Id
-       * Format: uuid
-       * @description Uploaded access card file id
-       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
-       */
-      file_upload_id: string;
     };
     /** PunchImportData */
     PunchImportData: {
@@ -3386,29 +2912,6 @@ export interface components {
       | "base_location"
       | "office_location"
       | "office_days";
-    /**
-     * RosterFileRequest
-     * @example {
-     *       "effective_from": "2026-09-01",
-     *       "file_upload_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-     *     }
-     */
-    RosterFileRequest: {
-      /**
-       * File Upload Id
-       * Format: uuid
-       * @description Uploaded roster file id
-       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
-       */
-      file_upload_id: string;
-      /**
-       * Effective From
-       * Format: date
-       * @description First day this roster applies
-       * @example 2026-09-01
-       */
-      effective_from: string;
-    };
     /** RosterManagerItem */
     RosterManagerItem: {
       /**
@@ -4084,21 +3587,6 @@ export interface components {
      */
     SavedReportSortBy: "created_at" | "date_from";
     /**
-     * SendOtpRequest
-     * @example {
-     *       "email": "tcg.hr@example.com"
-     *     }
-     */
-    SendOtpRequest: {
-      /**
-       * Email
-       * Format: email
-       * @description Account email
-       * @example tcg.hr@example.com
-       */
-      email: string;
-    };
-    /**
      * ServiceUnavailableResponse
      * @example {
      *       "error": {
@@ -4120,28 +3608,6 @@ export interface components {
       success: boolean;
       /** @description Error information */
       error: components["schemas"]["ErrorBody"];
-    };
-    /**
-     * SetPasswordRequest
-     * @example {
-     *       "email": "tcg.hr@example.com",
-     *       "password": "NewSecurePass123"
-     *     }
-     */
-    SetPasswordRequest: {
-      /**
-       * Email
-       * Format: email
-       * @description Verified account email
-       * @example tcg.hr@example.com
-       */
-      email: string;
-      /**
-       * Password
-       * @description New password with uppercase, lowercase, and number characters
-       * @example NewSecurePass123
-       */
-      password: string;
     };
     /**
      * SortOrder
@@ -4314,39 +3780,6 @@ export interface components {
      * @enum {string}
      */
     UnmatchedSortBy: "employee_code" | "days";
-    /**
-     * UpdateProfileRequest
-     * @example {
-     *       "avatar_url": "https://bucket.s3.ap-south-1.amazonaws.com/avatars/user/avatar.webp",
-     *       "full_name": "tcg hr",
-     *       "phone": "+91 9876543210"
-     *     }
-     */
-    UpdateProfileRequest: {
-      /**
-       * Full Name
-       * @description Updated display name
-       * @example tcg hr
-       */
-      full_name?: string | null;
-      /**
-       * Phone
-       * @description Updated phone number
-       * @example +91 9876543210
-       */
-      phone?: string | null;
-      /**
-       * Avatar Url
-       * @description S3 avatar URL
-       * @example https://bucket.s3.ap-south-1.amazonaws.com/avatars/user/avatar.webp
-       */
-      avatar_url?: string | null;
-    };
-    /**
-     * UploadFolder
-     * @enum {string}
-     */
-    UploadFolder: "uploads" | "avatars" | "documents" | "audio";
     /** UserData */
     UserData: {
       /**
@@ -4369,23 +3802,6 @@ export interface components {
        */
       email: string;
       /**
-       * Phone
-       * @description User phone number
-       * @example +91 9876543210
-       */
-      phone?: string | null;
-      /**
-       * Avatar Url
-       * @description User avatar URL
-       */
-      avatar_url?: string | null;
-      /**
-       * Is Verified
-       * @description Whether the email was OTP verified
-       * @example true
-       */
-      is_verified: boolean;
-      /**
        * Is Active
        * @description Whether login is allowed
        * @example true
@@ -4399,7 +3815,7 @@ export interface components {
       created_at: string;
       /**
        * Updated At
-       * @description Last profile update time
+       * @description Last account update time
        * @example 2026-10-08T12:00:00+00:00
        */
       updated_at: string;
@@ -4433,28 +3849,6 @@ export interface components {
       success: boolean;
       /** @description Error information */
       error: components["schemas"]["ErrorBody"];
-    };
-    /**
-     * VerifyOtpRequest
-     * @example {
-     *       "email": "tcg.hr@example.com",
-     *       "otp": "123456"
-     *     }
-     */
-    VerifyOtpRequest: {
-      /**
-       * Email
-       * Format: email
-       * @description Account email
-       * @example tcg.hr@example.com
-       */
-      email: string;
-      /**
-       * Otp
-       * @description Six digit verification code
-       * @example 123456
-       */
-      otp: string;
     };
     /**
      * Weekday
@@ -4593,728 +3987,6 @@ export interface operations {
       };
     };
   };
-  send_otp_api_auth_send_otp_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SendOtpRequest"];
-      };
-    };
-    responses: {
-      /** @description Generic OTP request response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MessageResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-    };
-  };
-  verify_otp_code_api_auth_verify_otp_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["VerifyOtpRequest"];
-      };
-    };
-    responses: {
-      /** @description OTP verified successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MessageResponse"];
-        };
-      };
-      /** @description OTP is invalid or expired */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadRequestResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-    };
-  };
-  set_password_api_auth_set_password_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SetPasswordRequest"];
-      };
-    };
-    responses: {
-      /** @description Password changed successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["MessageResponse"];
-        };
-      };
-      /** @description Account or password data is invalid */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadRequestResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-    };
-  };
-  get_profile_api_auth_profile_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Profile returned successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ProfileResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description User profile was not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-    };
-  };
-  update_profile_api_auth_profile_put: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["UpdateProfileRequest"];
-      };
-    };
-    responses: {
-      /** @description Profile updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ProfileResponse"];
-        };
-      };
-      /** @description No profile fields were provided */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadRequestResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-    };
-  };
-  create_upload_url_api_uploads_presigned_url_get: {
-    parameters: {
-      query: {
-        /** @description Original file name */
-        file_name: string;
-        /** @description File MIME type */
-        file_type: string;
-        /** @description File category, uploads, avatars, documents, or audio */
-        folder?: components["schemas"]["UploadFolder"];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Upload URL created */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["PresignedUploadResponse"];
-        };
-      };
-      /** @description File type or folder is invalid */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadRequestResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description AWS S3 operation failed */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
-        };
-      };
-    };
-  };
-  complete_upload_api_uploads__file_upload_id__complete_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        file_upload_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Upload confirmed */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["FileUploadResponse"];
-        };
-      };
-      /** @description UUID or uploaded object is invalid */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadRequestResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Upload record was not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description Upload was already completed */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ConflictResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description AWS S3 operation failed */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
-        };
-      };
-    };
-  };
-  create_download_url_api_uploads__file_upload_id__download_url_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        file_upload_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Download URL created */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DownloadUrlResponse"];
-        };
-      };
-      /** @description Upload UUID is invalid */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadRequestResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Uploaded file was not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description File upload is not complete */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ConflictResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description AWS S3 operation failed */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
-        };
-      };
-    };
-  };
-  delete_uploaded_file_api_uploads__file_upload_id__delete: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        file_upload_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description File deleted */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DeleteFileResponse"];
-        };
-      };
-      /** @description Upload UUID is invalid */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadRequestResponse"];
-        };
-      };
-      /** @description Authentication failed */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["UnauthorizedResponse"];
-        };
-      };
-      /** @description Uploaded file was not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description Request validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ValidationErrorResponse"];
-        };
-      };
-      /** @description Rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RateLimitResponse"];
-        };
-      };
-      /** @description Unexpected server error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description AWS S3 operation failed */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
-        };
-      };
-    };
-  };
   preview_roster_file_api_roster_preview_post: {
     parameters: {
       query?: never;
@@ -5324,7 +3996,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["RosterFileRequest"];
+        "multipart/form-data": components["schemas"]["Body_preview_roster_file_api_roster_preview_post"];
       };
     };
     responses: {
@@ -5337,7 +4009,7 @@ export interface operations {
           "application/json": components["schemas"]["RosterPreviewResponse"];
         };
       };
-      /** @description File is unreadable or has invalid rows */
+      /** @description File is empty, not xlsx or csv, unreadable, or has invalid rows */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5355,22 +4027,13 @@ export interface operations {
           "application/json": components["schemas"]["UnauthorizedResponse"];
         };
       };
-      /** @description Uploaded file was not found */
-      404: {
+      /** @description File is larger than the import limit */
+      413: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description File upload is not complete */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ConflictResponse"];
+          "application/json": components["schemas"]["PayloadTooLargeResponse"];
         };
       };
       /** @description Request validation failed */
@@ -5398,24 +4061,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description Could not read the file from S3 */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
         };
       };
     };
@@ -5500,7 +4145,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["RosterFileRequest"];
+        "multipart/form-data": components["schemas"]["Body_create_roster_version_api_roster_versions_post"];
       };
     };
     responses: {
@@ -5522,7 +4167,7 @@ export interface operations {
           "application/json": components["schemas"]["RosterVersionResponse"];
         };
       };
-      /** @description File is unreadable or has invalid rows */
+      /** @description File is empty, not xlsx or csv, unreadable, or has invalid rows */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5540,22 +4185,13 @@ export interface operations {
           "application/json": components["schemas"]["UnauthorizedResponse"];
         };
       };
-      /** @description Uploaded file was not found */
-      404: {
+      /** @description File is larger than the import limit */
+      413: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description File upload is not complete */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ConflictResponse"];
+          "application/json": components["schemas"]["PayloadTooLargeResponse"];
         };
       };
       /** @description Request validation failed */
@@ -5583,24 +4219,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description Could not read the file from S3 */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
         };
       };
     };
@@ -5782,7 +4400,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["PunchFileRequest"];
+        "multipart/form-data": components["schemas"]["Body_preview_punch_file_api_punches_imports_preview_post"];
       };
     };
     responses: {
@@ -5795,7 +4413,7 @@ export interface operations {
           "application/json": components["schemas"]["PunchPreviewResponse"];
         };
       };
-      /** @description No roster yet, unreadable file, or rows with errors */
+      /** @description No roster yet, empty or unreadable file, wrong type, or rows with errors */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5813,22 +4431,13 @@ export interface operations {
           "application/json": components["schemas"]["UnauthorizedResponse"];
         };
       };
-      /** @description Uploaded file was not found */
-      404: {
+      /** @description File is larger than the import limit */
+      413: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description File upload is not complete */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ConflictResponse"];
+          "application/json": components["schemas"]["PayloadTooLargeResponse"];
         };
       };
       /** @description Request validation failed */
@@ -5856,24 +4465,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description Could not read the file from S3 */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
         };
       };
     };
@@ -5958,7 +4549,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["PunchFileRequest"];
+        "multipart/form-data": components["schemas"]["Body_create_punch_import_api_punches_imports_post"];
       };
     };
     responses: {
@@ -5980,7 +4571,7 @@ export interface operations {
           "application/json": components["schemas"]["PunchImportResponse"];
         };
       };
-      /** @description No roster yet, unreadable file, or rows with errors */
+      /** @description No roster yet, empty or unreadable file, wrong type, or rows with errors */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5998,22 +4589,22 @@ export interface operations {
           "application/json": components["schemas"]["UnauthorizedResponse"];
         };
       };
-      /** @description Uploaded file was not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["NotFoundResponse"];
-        };
-      };
-      /** @description Upload incomplete, or saved punches changed since the preview */
+      /** @description Saved punches changed since the preview */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
           "application/json": components["schemas"]["ConflictResponse"];
+        };
+      };
+      /** @description File is larger than the import limit */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PayloadTooLargeResponse"];
         };
       };
       /** @description Request validation failed */
@@ -6041,24 +4632,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description Could not read the file from S3 */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
         };
       };
     };
@@ -7057,13 +5630,16 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Export file ready */
+      /** @description Report file sent as a download */
       200: {
         headers: {
+          /** @description Attachment header with the download file name */
+          "Content-Disposition"?: string;
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ExportResponse"];
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+          "text/csv": string;
         };
       };
       /** @description Bad period, period longer than allowed, or no roster covers the start */
@@ -7118,24 +5694,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["InternalServerErrorResponse"];
-        };
-      };
-      /** @description Could not upload the file to S3 */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["BadGatewayResponse"];
-        };
-      };
-      /** @description AWS S3 is not configured */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ServiceUnavailableResponse"];
         };
       };
     };

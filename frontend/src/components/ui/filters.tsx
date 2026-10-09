@@ -75,6 +75,7 @@ export function FilterPanel({
       );
     return (
       <Input
+        className={name === "search" ? "pl-9" : undefined}
         value={draft[name] ?? ""}
         onChange={(event) => set(name, event.target.value)}
         type={
@@ -98,26 +99,17 @@ export function FilterPanel({
       />
     );
   };
-  const primary = fields.filter((field) =>
-    [
-      "search",
-      "date_from",
-      "date_to",
-      "manager_name",
-      "as_of",
-      "finding",
-      "action",
-      "entity_type",
-    ].includes(field.name),
+  const primary = fields.filter((field) => field.name === "search");
+  const advanced = fields.filter(
+    (field) => field.name !== "search" && field.name !== "offset",
   );
-  const advanced = fields.filter((field) => !primary.includes(field));
   return (
     <form
+      className="resource-filters"
       onSubmit={(event) => {
         event.preventDefault();
         try {
           const next = { ...draft, offset: "0" };
-          if (draft.offset !== value.offset) next.offset = draft.offset ?? "0";
           queryFor(path, next);
           setError("");
           onChange(next);
@@ -125,53 +117,39 @@ export function FilterPanel({
           setError(errorMessage(reason));
         }
       }}
-      className="space-y-4 rounded-xl border border-border bg-surface p-5"
     >
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="resource-filter-toolbar">
         {primary.map((field) => (
-          <Field
-            key={field.name}
-            label={label(field.name)}
-            hint={field.description}
-          >
+          <label className="search-control" key={field.name}>
+            <Search size={16} />
+            <span className="sr-only">Search records</span>
             {inputFor(field.name)}
-          </Field>
+          </label>
         ))}
-      </div>
-      {advanced.length > 0 && (
-        <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-muted-foreground">
-            <SlidersHorizontal className="size-4" />
-            More filters & sorting
-            <span className="text-xs">({advanced.length})</span>
-          </summary>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {advanced.map((field) => (
-              <Field
-                key={field.name}
-                label={
-                  field.name === "limit"
-                    ? "Rows per page"
-                    : field.name === "offset"
-                      ? "Skip rows"
-                      : label(field.name)
-                }
-                hint={field.description}
-              >
-                {inputFor(field.name)}
-              </Field>
-            ))}
-          </div>
-        </details>
-      )}
-      {error && <ErrorNotice error={error} />}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit">
-          <Search className="size-4" />
-          Apply filters
+        {advanced.length > 0 && (
+          <details className="resource-more-filters">
+            <summary>
+              <SlidersHorizontal size={15} /> Filters & sorting
+            </summary>
+            <div className="resource-filter-fields">
+              {advanced.map((field) => (
+                <Field
+                  key={field.name}
+                  label={
+                    field.name === "limit" ? "Rows per page" : label(field.name)
+                  }
+                >
+                  {inputFor(field.name)}
+                </Field>
+              ))}
+            </div>
+          </details>
+        )}
+        <Button type="submit" variant="secondary">
+          Apply
         </Button>
         <Button
-          variant="secondary"
+          variant="ghost"
           onClick={() => {
             const next = defaults(
               path,
@@ -185,20 +163,24 @@ export function FilterPanel({
             onChange(next);
           }}
         >
-          Clear filters
+          Reset
         </Button>
       </div>
+      {error && <ErrorNotice error={error} />}
     </form>
   );
 }
+
 export function ManagerInput({
   value,
   onChange,
   scope = {},
+  compact = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   scope?: FilterValues;
+  compact?: boolean;
 }) {
   const id = useId();
   const [names, setNames] = useState<string[]>([]);
@@ -254,7 +236,9 @@ export function ManagerInput({
         list={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Search manager names…"
+        placeholder={
+          compact ? "All reporting managers" : "Search manager names…"
+        }
         autoComplete="off"
         maxLength={200}
       />
@@ -263,12 +247,14 @@ export function ManagerInput({
           <option key={name} value={name} />
         ))}
       </datalist>
-      <span className="mt-1 block text-xs font-normal text-muted-foreground">
-        {loading
-          ? "Finding managers…"
-          : error ||
-            "Type part of a name, then select a manager. Unassigned includes blank managers."}
-      </span>
+      {(!compact || error) && (
+        <span className="mt-1 block text-xs font-normal text-muted-foreground">
+          {loading
+            ? "Finding managers…"
+            : error ||
+              "Type part of a name, then select a manager. Unassigned includes blank managers."}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import axios from "axios";
 import { axiosInstance } from "@/redux/axios";
 import { get } from "@/utils/api";
 import type { Query, Schema } from "@/types/contracts";
@@ -40,11 +41,36 @@ export const reportApi = {
         body,
       )
     ).data,
-  export: async (body: Schema<"ExportRequest">) =>
-    (
-      await axiosInstance.post<Schema<"ExportResponse">>(
+  export: async (body: Schema<"ExportRequest">) => {
+    try {
+      const response = await axiosInstance.post<Blob>(
         "/api/reports/export",
         body,
-      )
-    ).data,
+        { responseType: "blob" },
+      );
+      const disposition = String(response.headers["content-disposition"] ?? "");
+      const fileName =
+        disposition.match(/filename="([^"]+)"/)?.[1] ??
+        `attendance.${body.format ?? "xlsx"}`;
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      return fileName;
+    } catch (reason) {
+      if (axios.isAxiosError(reason) && reason.response?.data instanceof Blob) {
+        const content = await reason.response.data.text();
+        try {
+          reason.response.data = JSON.parse(content);
+        } catch {
+          /* The service may return a non-JSON error. */
+        }
+      }
+      throw reason;
+    }
+  },
 };

@@ -81,7 +81,10 @@ export function ResourceList<P extends GetPath, T extends object>({
   return (
     <>
       <FilterPanel path={path} value={query} onChange={setQuery} />
-      <Card title={title}>
+      <Card
+        title={title}
+        className="resource-list-card rounded-none border-0 p-0 shadow-none sm:p-0"
+      >
         {resource.loading ? (
           <Loading />
         ) : resource.error ? (

@@ -1,17 +1,9 @@
 import { useState } from "react";
+import { CheckCircle2, CalendarDays } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
 import { Modal } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Badge,
-  Card,
-  ErrorNotice,
-  Field,
-  Input,
-  Loading,
-  Select,
-} from "@/components/ui/primitives";
-import { DataTable, RecordDetails } from "@/components/ui/data";
+import { Badge, ErrorNotice, Field, Loading } from "@/components/ui/primitives";
 import { useResource } from "@/hooks/useResource";
 import { errorMessage } from "@/redux/axios";
 import { queryFor } from "@/utils/api";
@@ -30,29 +22,26 @@ export function EmployeeDialog({
   close: () => void;
   onReviewed: () => void;
 }) {
-  const [daysScope, setDaysScope] = useState<FilterValues>({
-    date_from: scope.date_from ?? "",
-    date_to: scope.date_to ?? "",
-    report_id: scope.report_id ?? "",
-  });
-  const [draft, setDraft] = useState(daysScope);
   const [reviewed, setReviewed] = useState(employee.review?.reviewed ?? false);
   const [note, setNote] = useState(employee.review?.note ?? "");
-  const [noteMode, setNoteMode] = useState<"replace" | "keep" | "clear">(
-    "replace",
-  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [savedReview, setSavedReview] = useState<Schema<"ReviewUpdateData">>();
   const resource = useResource(
     (signal) =>
       reportApi.days(
         employee.employee_code,
-        queryFor("/api/reports/employees/{employee_code}/days", daysScope),
+        queryFor("/api/reports/employees/{employee_code}/days", scope),
         signal,
       ),
-    employee.employee_code + JSON.stringify(daysScope),
+    employee.employee_code + JSON.stringify(scope),
   );
+  const time = (value: string | null) =>
+    value
+      ? new Date(value).toLocaleTimeString("en-IN", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "—";
   return (
     <Modal
       open
@@ -60,103 +49,82 @@ export function EmployeeDialog({
         if (!open && !busy) close();
       }}
       title={employee.employee_name}
-      description={`${employee.employee_code} · ${employee.manager_name}`}
+      description={`${employee.employee_code} · ${employee.manager_name} · ${scope.date_from} to ${scope.date_to}`}
     >
-      <div className="space-y-6">
-        <Card title="Daily attendance">
-          <form
-            className="mb-5 space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setDaysScope(draft);
-            }}
-          >
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="From date">
-                <Input
-                  type="date"
-                  value={draft.date_from}
-                  onChange={(event) =>
-                    setDraft({ ...draft, date_from: event.target.value })
-                  }
-                  disabled={Boolean(draft.report_id)}
-                />
-              </Field>
-              <Field label="To date">
-                <Input
-                  type="date"
-                  value={draft.date_to}
-                  onChange={(event) =>
-                    setDraft({ ...draft, date_to: event.target.value })
-                  }
-                  disabled={Boolean(draft.report_id)}
-                />
-              </Field>
-              <Field label="Saved report ID">
-                <Input
-                  value={draft.report_id}
-                  onChange={(event) =>
-                    setDraft({ ...draft, report_id: event.target.value })
-                  }
-                />
-              </Field>
-            </div>
-            <Button type="submit" variant="secondary">
-              Load daily attendance
-            </Button>
-          </form>
-          {resource.loading ? (
-            <Loading />
-          ) : resource.error ? (
-            <ErrorNotice error={resource.error} retry={resource.refresh} />
-          ) : (
-            resource.data && (
-              <>
-                <p className="mb-4 text-sm text-muted-foreground">
-                  {resource.data.data.recorded_days} /{" "}
-                  {resource.data.data.scheduled_days} expected days recorded ·{" "}
-                  {percent(resource.data.data.compliance)}
-                </p>
-                <DataTable
-                  rows={resource.data.data.days}
-                  columns={[
-                    { key: "date" },
-                    { key: "weekday" },
-                    {
-                      key: "status",
-                      render: (row) => (
+      <div className="employee-dialog-content">
+        <div className="employee-dialog-stats">
+          <div>
+            <span>Expected days</span>
+            <strong>{employee.scheduled_days}</strong>
+          </div>
+          <div>
+            <span>Present days</span>
+            <strong>{employee.recorded_days}</strong>
+          </div>
+          <div>
+            <span>Compliance</span>
+            <strong>
+              {employee.compliance === null
+                ? "—"
+                : percent(employee.compliance)}
+            </strong>
+          </div>
+        </div>
+        <h3 className="mb-4 flex items-center gap-2 font-semibold">
+          <CalendarDays size={17} className="text-primary" />
+          Day-by-day attendance
+        </h3>
+        {resource.loading ? (
+          <Loading />
+        ) : resource.error ? (
+          <ErrorNotice error={resource.error} retry={resource.refresh} />
+        ) : (
+          resource.data && (
+            <div className="attendance-scroll rounded-lg border border-border">
+              <table className="attendance-table daily-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">First punch</th>
+                    <th scope="col">Last punch</th>
+                    <th scope="col">Holiday</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resource.data.data.days.map((day) => (
+                    <tr key={day.date}>
+                      <td>
+                        {new Date(`${day.date}T00:00:00`).toLocaleDateString(
+                          "en-IN",
+                          { weekday: "short", day: "numeric", month: "short" },
+                        )}
+                      </td>
+                      <td>
                         <Badge
                           tone={
-                            row.status === "present"
+                            day.status === "present"
                               ? "good"
-                              : row.status === "absent"
+                              : day.status === "absent"
                                 ? "warning"
                                 : "neutral"
                           }
                         >
-                          {label(row.status)}
+                          {label(day.status)}
                         </Badge>
-                      ),
-                    },
-                    { key: "first_punch" },
-                    { key: "last_punch" },
-                    { key: "holiday" },
-                  ]}
-                  rowKey={(row) => row.date}
-                />
-                <details className="mt-4">
-                  <summary className="min-h-11 cursor-pointer text-sm font-medium">
-                    Employee report details
-                  </summary>
-                  <RecordDetails
-                    value={{ ...resource.data.data, days: undefined }}
-                  />
-                </details>
-              </>
-            )
-          )}
-        </Card>
-        <Card title="HR review">
+                      </td>
+                      <td>{time(day.first_punch)}</td>
+                      <td>{time(day.last_punch)}</td>
+                      <td>{day.holiday ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+        <div className="employee-review">
+          <h3 className="mb-2 font-semibold">HR review</h3>
           {scope.report_id ? (
             <form
               className="space-y-4"
@@ -168,16 +136,11 @@ export function EmployeeDialog({
                   const response = await reportApi.review(
                     scope.report_id,
                     employee.employee_code,
-                    {
-                      reviewed,
-                      ...(noteMode === "keep"
-                        ? {}
-                        : { note: noteMode === "clear" ? "" : note }),
-                    },
+                    { reviewed, note },
                   );
-                  setSavedReview(response.data);
                   onReviewed();
                   showToast(response.message);
+                  close();
                 } catch (reason) {
                   setError(errorMessage(reason));
                 } finally {
@@ -188,51 +151,36 @@ export function EmployeeDialog({
               <label className="flex min-h-11 items-center gap-3 text-sm">
                 <input
                   type="checkbox"
+                  className="size-4 accent-primary"
                   checked={reviewed}
-                  onChange={(event) => setReviewed(event.target.checked)}
-                  className="size-5 accent-primary"
+                  onChange={(e) => setReviewed(e.target.checked)}
                 />
-                Mark this employee reviewed
+                Mark this employee as reviewed
               </label>
-              <Field label="Note update">
-                <Select
-                  value={noteMode}
-                  onChange={(event) =>
-                    setNoteMode(event.target.value as typeof noteMode)
-                  }
-                >
-                  <option value="replace">Save this note</option>
-                  <option value="keep">Keep the existing note</option>
-                  <option value="clear">Clear the existing note</option>
-                </Select>
+              <Field
+                label="Review note"
+                hint="Optional. Add context for missed days or your HR decision."
+              >
+                <textarea
+                  maxLength={2000}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="e.g. Client visit confirmed by the reporting manager"
+                />
               </Field>
-              {noteMode === "replace" && (
-                <Field label="Review note" hint="Up to 2,000 characters.">
-                  <textarea
-                    value={note}
-                    maxLength={2000}
-                    onChange={(event) => setNote(event.target.value)}
-                  />
-                </Field>
-              )}
               {error && <ErrorNotice error={error} />}
               <Button type="submit" busy={busy}>
+                <CheckCircle2 size={16} />
                 Save review
               </Button>
-              {savedReview && <RecordDetails value={savedReview} />}
             </form>
           ) : (
             <p className="text-sm leading-6 text-muted-foreground">
-              Save a report snapshot and open it to record HR reviews.
+              Save this report for review to add a decision or note. Attendance
+              records stay the same when you mark an employee as reviewed.
             </p>
           )}
-        </Card>
-        <details>
-          <summary className="min-h-11 cursor-pointer text-sm font-medium">
-            Attendance finding & missed dates
-          </summary>
-          <RecordDetails value={employee} />
-        </details>
+        </div>
       </div>
     </Modal>
   );

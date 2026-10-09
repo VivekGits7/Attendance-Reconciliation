@@ -14,9 +14,11 @@ export function TabView({
     <Tabs.Root
       defaultValue={tabs[0]?.value}
       value={
-        value && tabs.some((tab) => tab.value === value)
-          ? value
-          : tabs[0]?.value
+        value === undefined
+          ? undefined
+          : tabs.some((tab) => tab.value === value)
+            ? value
+            : tabs[0]?.value
       }
       onValueChange={onChange}
     >

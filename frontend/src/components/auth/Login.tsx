@@ -1,84 +1,99 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, CalendarCheck2, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarCheck2,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+} from "lucide-react";
 import { authApi } from "@/components/auth/Authapi";
 import { Button } from "@/components/ui/button";
 import { ErrorNotice, Field, Input } from "@/components/ui/primitives";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { signedIn } from "@/redux/authSlice";
-import { errorMessage, apiUrl } from "@/redux/axios";
-import { showToast } from "@/utils/toast";
+import { errorMessage } from "@/redux/axios";
 
 export default function Login() {
   const token = useAppSelector((state) => state.auth.token);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const [step, setStep] = useState<"login" | "email" | "otp" | "password">(
-    "login",
-  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [otp, setOtp] = useState("");
+  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const move = (next: typeof step) => {
-    setError("");
-    setPassword("");
-    setConfirm("");
-    setStep(next);
-  };
   if (token) return <Navigate to="/" replace />;
   return (
-    <main className="grid min-h-screen lg:grid-cols-[1fr_1fr]">
-      <div className="hidden flex-col justify-between bg-slate-950 p-12 text-white lg:flex">
-        <div className="flex items-center gap-3 text-lg font-semibold">
-          <CalendarCheck2 className="size-7 text-blue-300" />
-          TCG Attendance
+    <main className="login-page">
+      <section className="login-story">
+        <div className="brand">
+          <span className="brand-mark">
+            <CalendarCheck2 size={23} />
+          </span>
+          <span>
+            TCG <strong>Digital</strong>
+          </span>
+          <span className="workspace-label">HR workspace</span>
         </div>
-        <div className="max-w-lg">
-          <p className="mb-5 text-sm font-medium tracking-widest text-blue-300 uppercase">
-            The HR workspace
-          </p>
-          <h1 className="text-4xl font-semibold leading-tight tracking-tight">
-            A clear picture of office attendance.
+        <div className="login-story-content">
+          <span className="eyebrow">A LITTLE CLARITY. EVERY DAY.</span>
+          <h1>
+            The office day,
+            <br />
+            on record<span className="text-primary">.</span>
           </h1>
-          <p className="mt-6 text-lg leading-8 text-slate-300">
-            Bring rosters, access-card records, and HR reviews into one reliable
-            workspace.
+          <p>
+            One place to understand attendance, review missing days, and keep
+            every HR decision on record.
           </p>
-        </div>
-        <p className="flex items-center gap-2 text-sm text-slate-400">
-          <ShieldCheck className="size-4" />
-          Admin access only
-        </p>
-      </div>
-      <div className="flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-md">
-          <div className="mb-10 flex items-center gap-3 text-lg font-semibold lg:hidden">
-            <CalendarCheck2 className="size-7 text-primary" />
-            TCG Attendance
+          <div className="register-illustration" aria-hidden="true">
+            <div className="register-top">
+              <CalendarCheck2 size={18} />
+              <span>Attendance register</span>
+              <span className="register-pill">This week</span>
+            </div>
+            <div className="register-grid">
+              <span>YOUR TEAM</span>
+              {["M", "T", "W", "T", "F"].map((day, i) => (
+                <span key={i}>{day}</span>
+              ))}
+              {[0, 1, 2, 3].map((row) => (
+                <div className="register-row" key={row}>
+                  <span className="register-name">
+                    <i />
+                    <b />
+                  </span>
+                  {[0, 1, 2, 3, 4].map((col) => (
+                    <span
+                      key={col}
+                      className={
+                        (row + col) % 3 !== 1
+                          ? "register-check filled"
+                          : "register-check"
+                      }
+                    >
+                      {(row + col) % 3 !== 1 ? "✓" : ""}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="register-bottom">
+              <span className="status-dot" /> Every day accounted for.
+            </div>
           </div>
-          <p className="mb-2 text-sm font-medium text-primary">
-            Welcome to your workspace
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight">
-            {step === "login"
-              ? "Sign in"
-              : step === "email"
-                ? "Reset your password"
-                : step === "otp"
-                  ? "Check your email"
-                  : "Choose a new password"}
-          </h1>
-          <p className="mt-3 mb-8 text-sm leading-6 text-muted-foreground">
-            {step === "login"
-              ? "Use your HR admin account to continue."
-              : step === "email"
-                ? "We’ll send a verification code if this email has an account."
-                : step === "otp"
-                  ? `Enter the six-digit code sent to ${email}.`
-                  : "Use at least 8 characters, including uppercase, lowercase, and a number."}
+        </div>
+        <p className="login-story-footer">
+          Built for your people. Designed for peace of mind.
+        </p>
+      </section>
+      <section className="login-form-panel">
+        <div className="login-form">
+          <span className="eyebrow">YOUR HR WORKSPACE</span>
+          <h2>Welcome back.</h2>
+          <p className="login-description">
+            Sign in to keep your team’s attendance in order.
           </p>
           <form
             className="space-y-5"
@@ -87,35 +102,13 @@ export default function Login() {
               setBusy(true);
               setError("");
               try {
-                if (step === "login") {
-                  const response = await authApi.login({
-                    username: email.trim(),
-                    password,
-                    scope: "",
-                    grant_type: "password",
-                  });
-                  dispatch(signedIn(response));
-                  showToast(response.message);
-                  navigate("/", { replace: true });
-                } else if (step === "email") {
-                  const response = await authApi.sendOtp({
-                    email: email.trim(),
-                  });
-                  showToast(response.message, "info");
-                  move("otp");
-                } else if (step === "otp") {
-                  await authApi.verifyOtp({ email: email.trim(), otp });
-                  move("password");
-                } else {
-                  if (password !== confirm)
-                    throw new Error("The passwords don’t match.");
-                  const response = await authApi.setPassword({
-                    email: email.trim(),
-                    password,
-                  });
-                  showToast(response.message);
-                  move("login");
-                }
+                const response = await authApi.login({
+                  username: email.trim(),
+                  password,
+                  scope: "",
+                });
+                dispatch(signedIn(response));
+                navigate("/", { replace: true });
               } catch (reason) {
                 setError(errorMessage(reason));
               } finally {
@@ -123,115 +116,55 @@ export default function Login() {
               }
             }}
           >
-            {(step === "login" || step === "email") && (
-              <Field label="Email address">
-                <Input
-                  type="email"
-                  autoComplete="username"
-                  value={email}
-                  required
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </Field>
-            )}
-            {step === "otp" && (
-              <Field label="Verification code">
-                <Input
-                  autoComplete="one-time-code"
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  minLength={6}
-                  maxLength={6}
-                  required
-                  value={otp}
-                  onChange={(event) => setOtp(event.target.value)}
-                />
-              </Field>
-            )}
-            {(step === "login" || step === "password") && (
+            <Field label="Work email">
+              <Input
+                type="email"
+                placeholder="you@tcgdigital.com"
+                autoComplete="username"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </Field>
+            <div className="relative">
               <Field label="Password">
                 <Input
-                  type="password"
-                  autoComplete={
-                    step === "login" ? "current-password" : "new-password"
-                  }
-                  minLength={step === "password" ? 8 : undefined}
-                  maxLength={72}
-                  pattern={
-                    step === "password"
-                      ? "(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}"
-                      : undefined
-                  }
+                  className="pr-12"
+                  type={visible ? "text" : "password"}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
                   required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </Field>
-            )}
-            {step === "password" && (
-              <Field label="Confirm password">
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  value={confirm}
-                  onChange={(event) => setConfirm(event.target.value)}
-                />
-              </Field>
-            )}
+              <Button
+                variant="ghost"
+                className="absolute right-0 bottom-0 px-3"
+                aria-label={visible ? "Hide password" : "Show password"}
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+              </Button>
+            </div>
             {error && <ErrorNotice error={error} />}
-            <Button className="w-full" type="submit" busy={busy}>
-              {step === "login"
-                ? "Sign in to workspace"
-                : step === "email"
-                  ? "Send verification code"
-                  : step === "otp"
-                    ? "Verify code"
-                    : "Save new password"}
+            <Button type="submit" className="w-full" busy={busy}>
+              Sign in to workspace <ArrowRight size={16} />
             </Button>
           </form>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-            {step === "login" ? (
-              <Button variant="ghost" onClick={() => move("email")}>
-                Forgot password?
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => move("login")}
-              >
-                <ArrowLeft className="size-4" />
-                Back to sign in
-              </Button>
-            )}
-            {step === "otp" && (
-              <Button
-                variant="ghost"
-                busy={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError("");
-                  try {
-                    const response = await authApi.sendOtp({ email });
-                    showToast(response.message, "info");
-                  } catch (reason) {
-                    setError(errorMessage(reason));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Resend code
-              </Button>
-            )}
+          <div className="login-access">
+            <ShieldCheck size={17} />
+            <p>
+              Access is limited to approved HR accounts.
+              <br />
+              <span>Need help signing in? Contact your administrator.</span>
+            </p>
           </div>
-          <p className="mt-10 text-xs leading-6 text-muted-foreground">
-            Account access is managed by your administrator.{" "}
-            {apiUrl ? "" : "The app is using the service at this origin."}
-          </p>
         </div>
-      </div>
+        <span className="login-form-footer">
+          TCG Digital · Kolkata workspace
+        </span>
+      </section>
     </main>
   );
 }

@@ -1,53 +1,40 @@
 # Frontend API coverage
 
-The React frontend uses generated request and response types from the active FastAPI OpenAPI contract. Every query parameter is represented in the corresponding filter panel, including sorting, page size and offset. Record details display all fields and nested data without reducing the backend response.
+All attendance features live on one page at `/`. Sign-in is the only separate route. Dialogs handle employee details, reviews, saved report history, imports, and exports.
 
-| Method | Endpoint | Section | Query filters |
-| --- | --- | --- | --- |
-| POST | `/api/auth/login` | Sign in, password recovery, profile | — |
-| POST | `/api/auth/logout` | Sign in, password recovery, profile | — |
-| POST | `/api/auth/send-otp` | Sign in, password recovery, profile | — |
-| POST | `/api/auth/verify-otp` | Sign in, password recovery, profile | — |
-| POST | `/api/auth/set-password` | Sign in, password recovery, profile | — |
-| GET | `/api/auth/profile` | Sign in, password recovery, profile | — |
-| PUT | `/api/auth/profile` | Sign in, password recovery, profile | — |
-| GET | `/api/uploads/presigned-url` | Files and guided imports | `file_name`, `file_type`, `folder` |
-| POST | `/api/uploads/{file_upload_id}/complete` | Files and guided imports | — |
-| GET | `/api/uploads/{file_upload_id}/download-url` | Files and guided imports | — |
-| DELETE | `/api/uploads/{file_upload_id}` | Files and guided imports | — |
-| POST | `/api/roster/preview` | Employee roster | — |
-| POST | `/api/roster/versions` | Employee roster | — |
-| GET | `/api/roster/versions` | Employee roster | `date_from`, `date_to`, `search`, `sort_by`, `sort_order`, `limit`, `offset` |
-| GET | `/api/roster/employees` | Employee roster | `as_of`, `roster_version_id`, `search`, `manager_name`, `office_day`, `not_scheduled`, `sort_by`, `sort_order`, `limit`, `offset` |
-| GET | `/api/roster/managers` | Employee roster | `as_of`, `date_from`, `date_to`, `search`, `sort_by`, `sort_order`, `limit`, `offset` |
-| POST | `/api/punches/imports/preview` | Access-card records | — |
-| POST | `/api/punches/imports` | Access-card records | — |
-| GET | `/api/punches/imports` | Access-card records | `date_from`, `date_to`, `search`, `sort_by`, `sort_order`, `limit`, `offset` |
-| GET | `/api/punches` | Access-card records | `employee_code`, `date_from`, `date_to`, `punch_import_id`, `unmatched_only`, `search`, `sort_by`, `sort_order`, `limit`, `offset` |
-| GET | `/api/punches/unmatched` | Access-card records | `date_from`, `date_to`, `search`, `sort_by`, `sort_order`, `limit`, `offset` |
-| GET | `/api/holidays` | Holidays | `year`, `date_from`, `date_to`, `search`, `sort_by`, `sort_order`, `limit`, `offset` |
-| POST | `/api/holidays` | Holidays | — |
-| DELETE | `/api/holidays/{holiday_id}` | Holidays | — |
-| GET | `/api/reports/dashboard` | Overview | `date_from`, `date_to`, `report_id`, `manager_name` |
-| GET | `/api/reports/employees` | Attendance reports | `date_from`, `date_to`, `report_id`, `manager_name`, `search`, `finding`, `needs_attention`, `reviewed`, `sort_by`, `sort_order`, `limit`, `offset` |
-| GET | `/api/reports/employees/{employee_code}/days` | Attendance reports | `date_from`, `date_to`, `report_id` |
-| GET | `/api/reports/managers` | Attendance reports | `date_from`, `date_to`, `report_id`, `manager_name`, `search`, `sort_by`, `sort_order`, `limit`, `offset` |
-| POST | `/api/reports` | Attendance reports | — |
-| GET | `/api/reports` | Attendance reports | `search`, `date_from`, `date_to`, `sort_by`, `sort_order`, `limit`, `offset` |
-| PATCH | `/api/reports/{report_id}/employees/{employee_code}/review` | Attendance reports | — |
-| POST | `/api/reports/export` | Attendance reports | — |
-| GET | `/api/activity` | Activity | `action`, `entity_type`, `report_id`, `employee_code`, `date_from`, `date_to`, `sort_by`, `sort_order`, `limit`, `offset` |
-| GET | `/` | Profile & service | — |
-| GET | `/health` | Profile & service | — |
+| Method | Endpoint | UI |
+| --- | --- | --- |
+| POST | `/api/auth/login` | Sign-in or header sign-out |
+| POST | `/api/auth/logout` | Sign-in or header sign-out |
+| POST | `/api/roster/preview` | Source records, roster or preview-and-approve dialog |
+| POST | `/api/roster/versions` | Source records, roster or preview-and-approve dialog |
+| GET | `/api/roster/versions` | Source records, roster or preview-and-approve dialog |
+| GET | `/api/roster/employees` | Source records, roster or preview-and-approve dialog |
+| GET | `/api/roster/managers` | Source records, roster or preview-and-approve dialog |
+| POST | `/api/punches/imports/preview` | Source records, card records or preview-and-approve dialog |
+| POST | `/api/punches/imports` | Source records, card records or preview-and-approve dialog |
+| GET | `/api/punches/imports` | Source records, card records or preview-and-approve dialog |
+| GET | `/api/punches` | Source records, card records or preview-and-approve dialog |
+| GET | `/api/punches/unmatched` | Source records, card records or preview-and-approve dialog |
+| GET | `/api/holidays` | Holiday calendar |
+| POST | `/api/holidays` | Holiday calendar |
+| DELETE | `/api/holidays/{holiday_id}` | Holiday calendar |
+| GET | `/api/reports/dashboard` | Overview |
+| GET | `/api/reports/employees` | Employee attendance |
+| GET | `/api/reports/employees/{employee_code}/days` | Employee attendance dialog |
+| GET | `/api/reports/managers` | Source records, team compliance |
+| POST | `/api/reports` | Report controls and saved report history |
+| GET | `/api/reports` | Report controls and saved report history |
+| PATCH | `/api/reports/{report_id}/employees/{employee_code}/review` | Employee attendance dialog |
+| POST | `/api/reports/export` | Export report dialog, direct file download |
+| GET | `/api/activity` | Workspace activity |
+| GET | `/` | Backend monitoring, no user-facing settings section |
+| GET | `/health` | Backend monitoring, no user-facing settings section |
 
-All mutation bodies are typed against their OpenAPI schemas. Login submits the OAuth2 username and password form. Optional OAuth2 transport fields use backend defaults. Password recovery includes email, verification code, and the new password. Profile updates include full name, phone, and avatar URL, with nullable fields cleared explicitly.
+Request and response types are regenerated from the active FastAPI app. Removed profile, recovery, and S3 upload endpoints are absent from the contract and UI.
 
-Roster previews and saves use the uploaded file ID and effective date. Punch previews and imports use the uploaded file ID. Preview results include blocking errors, warnings, conflicts, duplicates, unmatched codes, changes, and parsed employees. Approval only becomes available when the backend permits it.
+List filters use backend query metadata, enums, constraints, totals, limits, and offsets. Employee attendance uses the shared reporting period and manager plus its own search, finding, attention, reviewed, sorting, and pagination controls. Other source lists expose the complete filter set under Filters & sorting.
 
-Saved reports accept both dates and an optional label. Exports accept both dates, a saved report ID, a manager, the attention-only flag, and Excel or CSV format. Reviews support reviewed state and note replacement, preservation by omission, or clearing with an empty string. The daily attendance dialog exposes its own complete date and snapshot scope.
+Roster preview and save send multipart `file` and `effective_from`. Card preview and import send multipart `file`. Preview failures keep approval disabled. The source data changes only after approval.
 
-Manager lookup uses partial `search` on the roster manager directory or on saved-report managers. Selecting a suggestion sends the complete name to the backend’s exact `manager_name` filter. The manager directory and manager compliance sections provide paginated listings beyond the autocomplete suggestions.
-
-File uploads send every returned presigned form field, followed by the file, without a bearer token on the S3 request. Completion verifies the object before it can be imported. Existing file IDs can be completed, downloaded, or deleted. There is no backend upload listing endpoint, so the Files section labels its in-memory list as files from this session.
-
-Pagination and attendance calculations remain server-side. Filters are stored in the URL and can be shared or restored after a refresh. Saved snapshots override live date ranges. HR reviews only apply to saved snapshots.
+Saved reports accept reporting dates and an optional label. Saving selects the snapshot immediately so HR can add or undo reviews and edit notes. Export uses the selected live period or snapshot, reporting manager, attention-only setting, and Excel or CSV format. Binary responses use Content-Disposition for the downloaded filename and parse JSON error blobs when requests fail.
