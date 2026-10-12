@@ -1,6 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
 import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/utils/cn";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
