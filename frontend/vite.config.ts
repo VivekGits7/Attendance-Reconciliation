@@ -5,5 +5,6 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  envPrefix: ["VITE_", "API_URL"],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
 });

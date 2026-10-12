@@ -2,7 +2,7 @@ import axios from "axios";
 import { store } from "@/redux/store";
 import { signedOut } from "@/redux/authSlice";
 
-export const apiUrl = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+export const apiUrl = (import.meta.env.API_URL ?? "").replace(/\/$/, "");
 export const axiosInstance = axios.create({ baseURL: apiUrl, timeout: 30_000 });
 axiosInstance.interceptors.request.use((config) => {
   const token = store.getState().auth.token;

@@ -8,7 +8,7 @@ bun run dev
 bun run build
 ```
 
-Set `VITE_API_URL` in `.env` using `.env.example`. The backend must allow the frontend origin through CORS, including `Content-Disposition` for export filenames. Static hosting needs a fallback to `index.html`.
+Set `API_URL` in `.env` using `.env.example`. The backend must allow the frontend origin through CORS, including `Content-Disposition` for export filenames. Static hosting needs a fallback to `index.html`.
 
 ## One workspace
 
