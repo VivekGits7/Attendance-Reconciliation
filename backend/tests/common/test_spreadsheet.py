@@ -5,6 +5,7 @@ import pytest
 from app.common.spreadsheet import (
     CSV_CONTENT_TYPE,
     FILE_NAME_MAX_LENGTH,
+    TYPO_SCAN_ROWS,
     XLSX_CONTENT_TYPE,
     IssueCollector,
     cell_text,
@@ -21,6 +22,8 @@ from app.common.spreadsheet import (
 )
 from app.error import BadRequestException
 from tests.factories import csv_bytes, xlsx_bytes
+
+HEADER_ALIASES = {"Emp Code": ("Employee Code", "Employee ID", "Personnel Number")}
 
 
 class TestFileNames:
@@ -114,6 +117,81 @@ class TestHeaders:
             locate_header([("a", "b")], ["Emp Code"])
 
         assert "Emp Code" in error.value.detail
+
+    @pytest.mark.parametrize(
+        "label",
+        ["Emp_Code", "EMP-CODE", "empcode", "Employee ID", "Personnel Number", "Employe Code"],
+        ids=["underscore", "dash", "joined", "alias", "alias_two", "typo"],
+    )
+    def test_alternative_labels_map_to_the_standard_name(self, label: str) -> None:
+        _, columns = locate_header([("x", label)], ["Emp Code"], aliases=HEADER_ALIASES)
+
+        assert columns == {"Emp Code": 1}
+
+    def test_standard_name_beats_aliases(self) -> None:
+        _, columns = locate_header(
+            [("Employee ID", "Emp Code")], ["Emp Code"], aliases=HEADER_ALIASES
+        )
+
+        assert columns == {"Emp Code": 1}
+
+    def test_alias_beats_a_typo(self) -> None:
+        _, columns = locate_header(
+            [("Employe Code", "Employee ID")], ["Emp Code"], aliases=HEADER_ALIASES
+        )
+
+        assert columns == {"Emp Code": 1}
+
+    def test_two_aliases_for_one_column_stop_the_upload(self) -> None:
+        with pytest.raises(BadRequestException) as error:
+            locate_header(
+                [("Employee ID", "Personnel Number")], ["Emp Code"], aliases=HEADER_ALIASES
+            )
+
+        assert '"Employee ID" and "Personnel Number"' in error.value.detail
+        assert "Emp Code" in error.value.detail
+
+    def test_typo_close_to_two_columns_is_not_guessed(self) -> None:
+        with pytest.raises(BadRequestException) as error:
+            locate_header(
+                [("Tu Status",)],
+                ["Tuesday", "Thursday"],
+                aliases={"Tuesday": ("Tue Status",), "Thursday": ("Thu Status",)},
+            )
+
+        assert '"Tu Status" could be Thursday or Tuesday' in error.value.detail
+
+    def test_known_name_with_an_extra_word_is_not_a_typo(self) -> None:
+        with pytest.raises(BadRequestException) as error:
+            locate_header(
+                [("Manager ID",)], ["Manager Name"], aliases={"Manager Name": ("Manager",)}
+            )
+
+        assert "Missing columns: Manager Name" in error.value.detail
+
+    def test_a_word_lost_from_a_known_name_is_not_a_typo(self) -> None:
+        with pytest.raises(BadRequestException) as error:
+            locate_header([("Employee",)], ["Emp Code"], aliases={"Emp Code": ("Employee ID",)})
+
+        assert "Missing columns: Emp Code" in error.value.detail
+
+    def test_short_vague_words_are_not_treated_as_typos(self) -> None:
+        with pytest.raises(BadRequestException) as error:
+            locate_header([("Code",)], ["Emp Code"], aliases={"Emp Code": ("E Code",)})
+
+        assert "Missing columns: Emp Code" in error.value.detail
+
+    def test_typos_are_only_checked_near_the_top_of_the_file(self) -> None:
+        rows = [("x",)] * TYPO_SCAN_ROWS + [("Emp Cod",)]
+
+        with pytest.raises(BadRequestException):
+            locate_header(rows, ["Emp Code"])
+
+    def test_error_names_only_the_missing_columns(self) -> None:
+        with pytest.raises(BadRequestException) as error:
+            locate_header([("Emp Code", "Name")], ["Emp Code", "Name", "Friday"])
+
+        assert error.value.detail == "Missing columns: Friday"
 
     def test_data_rows_skip_template_example_rows(self) -> None:
         rows = [

@@ -3,6 +3,7 @@ import hashlib
 import io
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from difflib import SequenceMatcher, get_close_matches
 from pathlib import PurePath
 from zipfile import BadZipFile
 
@@ -28,6 +29,10 @@ HEADER_FONT = Font(bold=True, color="262A3D")
 HEADER_FILL = PatternFill("solid", fgColor="EEECF8")
 SAMPLE_FILL = PatternFill("solid", fgColor="F7F8FB")
 SAMPLE_FONT = Font(italic=True, color="667085")
+TYPO_CUTOFF = 0.855
+TYPO_TIE_MARGIN = 0.05
+TYPO_SCAN_ROWS = 10
+TYPO_MIN_LENGTH = 5
 
 
 @dataclass(frozen=True)
@@ -149,21 +154,77 @@ def read_rows(data: bytes, content_type: str) -> list[tuple[object, ...]]:
     raise BadRequestException("Upload an xlsx or csv file")
 
 
+def header_key(value: object) -> str:
+    return "".join(char for char in cell_text(value).lower() if char.isalnum())
+
+
+def typo_candidates(key: str, lookup: dict[str, str]) -> set[str]:
+    # Manager ID and a bare Employee mean something else, so a word added or lost is not a typo.
+    close = [
+        candidate
+        for candidate in get_close_matches(key, lookup, n=len(lookup), cutoff=TYPO_CUTOFF)
+        if not ((candidate in key or key in candidate) and abs(len(key) - len(candidate)) > 1)
+    ]
+    scores = {candidate: SequenceMatcher(None, candidate, key).ratio() for candidate in close}
+    return {
+        lookup[candidate]
+        for candidate, score in scores.items()
+        if score >= max(scores.values()) - TYPO_TIE_MARGIN
+    }
+
+
+def pick_column(name: str, matches: list[tuple[int, int]], row: tuple[object, ...]) -> int:
+    best_rank = min(rank for rank, _ in matches)
+    positions = [position for rank, position in matches if rank == best_rank]
+    if best_rank and len(positions) > 1:
+        labels = " and ".join(f'"{cell_text(row[position])}"' for position in positions)
+        raise BadRequestException(f"Columns {labels} both look like {name}. Keep one of them.")
+    return positions[0]
+
+
 def locate_header(
     rows: list[tuple[object, ...]],
     required: list[str],
     optional: list[str] | None = None,
+    aliases: dict[str, tuple[str, ...]] | None = None,
 ) -> tuple[int, dict[str, int]]:
     names = [*required, *(optional or [])]
+    lookup = {
+        header_key(label): name
+        for name in names
+        for label in (name, *(aliases or {}).get(name, ()))
+    }
+    missing = required
+    unclear: list[str] = []
     for index, row in enumerate(rows):
-        labels: dict[str, int] = {}
+        # Each match is a rank and a position, rank 0 standard name, 1 alias, 2 typo.
+        matches: dict[str, list[tuple[int, int]]] = {}
+        row_unclear: list[str] = []
         for position, value in enumerate(row):
-            label = cell_text(value).lower()
-            if label and label not in labels:
-                labels[label] = position
-        if all(name.lower() in labels for name in required):
-            return index, {name: labels[name.lower()] for name in names if name.lower() in labels}
-    raise BadRequestException(f"Expected columns: {', '.join(required)}")
+            key = header_key(value)
+            if not key:
+                continue
+            if key in lookup:
+                name = lookup[key]
+                rank = 0 if key == header_key(name) else 1
+                matches.setdefault(name, []).append((rank, position))
+            elif index < TYPO_SCAN_ROWS and len(key) >= TYPO_MIN_LENGTH:
+                candidates = typo_candidates(key, lookup)
+                if len(candidates) == 1:
+                    matches.setdefault(candidates.pop(), []).append((2, position))
+                elif candidates:
+                    row_unclear.append(
+                        f'"{cell_text(value)}" could be {" or ".join(sorted(candidates))}'
+                    )
+        row_missing = [name for name in required if name not in matches]
+        if not row_missing:
+            return index, {
+                name: pick_column(name, matches[name], row) for name in names if name in matches
+            }
+        if (len(row_missing), not row_unclear) < (len(missing), not unclear):
+            missing, unclear = row_missing, row_unclear
+    hint = f". Please rename these: {'; '.join(unclear)}" if unclear else ""
+    raise BadRequestException(f"Missing columns: {', '.join(missing)}{hint}")
 
 
 def data_rows(rows: list[tuple[object, ...]], header_index: int) -> list[SheetRow]:
@@ -283,7 +344,10 @@ def build_template(template: SheetTemplate) -> bytes:
     guide.cell(
         row=2,
         column=1,
-        value="Keep the header names exactly as they are. Only the first sheet is imported.",
+        value=(
+            "These header names are the safest choice, but common alternative names and small "
+            "spelling slips are accepted too. Only the first sheet is imported."
+        ),
     )
     guide.cell(
         row=3,

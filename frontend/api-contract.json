@@ -151,7 +151,7 @@
           "Roster"
         ],
         "summary": "Preview a roster file",
-        "description": "Parse a roster file and compare it with the roster effective on that date. Nothing is saved.\n\n- **file**: roster file, required, xlsx or csv, sent as multipart form data\n- **effective_from**: first day the roster applies, required, a date like 2026-09-01\n- columns are Emp Code, Name, Manager Name, Base Location, Office Location, Monday to Friday\n- weekday cells must be Yes or blank, Manager Name is optional\n- files above the import size limit are rejected with 413",
+        "description": "Parse a roster file and compare it with the roster effective on that date. Nothing is saved.\n\n- **file**: roster file, required, xlsx or csv, sent as multipart form data\n- **effective_from**: first day the roster applies, required, a date like 2026-09-01\n- columns are Emp Code, Name, Manager Name, Base Location, Office Location, Monday to Friday\n- common alternative header names and small spelling slips are accepted\n- weekday cells accept Yes, Y, 1, True, Present, No, N, 0, False or blank\n- Manager Name is optional\n- files above the import size limit are rejected with 413",
         "operationId": "preview_roster_file_api_roster_preview_post",
         "requestBody": {
           "content": {
@@ -972,7 +972,7 @@
           "Punches"
         ],
         "summary": "Preview an access card file",
-        "description": "Parse an access card file and check it against saved punches and the roster. Nothing is saved.\n\n- **file**: access card file, required, xlsx or csv, sent as multipart form data\n- columns are EmployeeCode, EmployeeName, Cardno, AttDate, FirstPunch, EndPunch\n- csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00\n- needs at least one saved roster version\n- previously imported files can be approved again when punches are missing\n- changed saved times are listed in conflicts as before and after values for approval\n- files above the import size limit are rejected with 413",
+        "description": "Parse an access card file and check it against saved punches and the roster. Nothing is saved.\n\n- **file**: access card file, required, xlsx or csv, sent as multipart form data\n- columns are EmployeeCode, AttDate, FirstPunch, EndPunch, and EmployeeName is optional\n- common alternative header names and small spelling slips are accepted\n- csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00\n- needs at least one saved roster version\n- previously imported files can be approved again when punches are missing\n- changed saved times are listed in conflicts as before and after values for approval\n- files above the import size limit are rejected with 413",
         "operationId": "preview_punch_file_api_punches_imports_preview_post",
         "requestBody": {
           "content": {

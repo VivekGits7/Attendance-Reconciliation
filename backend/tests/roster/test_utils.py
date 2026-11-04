@@ -3,8 +3,9 @@ from datetime import date
 import pytest
 
 from app.common.enums import Weekday
+from app.common.spreadsheet import header_key
 from app.error import BadRequestException
-from app.roster.enums import RosterField
+from app.roster.enums import ROSTER_COLUMN_ALIASES, RosterField
 from app.roster.utils import (
     RosterRow,
     RosterSnapshot,
@@ -32,6 +33,23 @@ def row(code: str, **changes: object) -> RosterRow:
     }
     values.update(changes)
     return RosterRow(**values)  # type: ignore[arg-type]
+
+
+def roster_value(employee: RosterRow, column: str) -> object:
+    return dict(
+        zip(
+            ROSTER_HEADERS,
+            [
+                employee.employee_code,
+                employee.employee_name,
+                employee.manager_name,
+                employee.base_location,
+                employee.office_location,
+                *employee.weekdays,
+            ],
+            strict=True,
+        )
+    )[column]
 
 
 class TestParseRoster:
@@ -66,6 +84,58 @@ class TestParseRoster:
         parsed = parse([["101", "Employee", "M", "K", "O", "YES", "yes", " Yes ", None, ""]])
 
         assert parsed.employees[0].weekdays == (True, True, True, False, False)
+
+    def test_weekday_cells_accept_other_yes_and_no_values(self) -> None:
+        parsed = parse([["101", "Employee", "M", "K", "O", "Y", 1, "TRUE", "Present", "No"]])
+        other = parse([["102", "Employee", "M", "K", "O", "N", 0, "FALSE", "", True]])
+
+        assert parsed.employees[0].weekdays == (True, True, True, True, False)
+        assert other.employees[0].weekdays == (False, False, False, False, True)
+
+    def test_alternative_headers_from_the_mapping_sheet_are_read(self) -> None:
+        headers = [
+            "Personnel Number",
+            "Full Name",
+            "Reporting Manager Name",
+            "Employee Location",
+            "Work Location",
+            "MondayPresent",
+            "TuesdayPresent",
+            "WednesdayPresent",
+            "ThursdayPresent",
+            "FridayPresent",
+        ]
+
+        parsed = parse([["101", "Ann", "Mia", "Kolkata", "Salt Lake", "Yes"]], headers)
+
+        assert parsed.error_count == 0
+        assert parsed.employees[0] == RosterRow(
+            "101", "Ann", "Mia", "Kolkata", "Salt Lake", (True, False, False, False, False)
+        )
+
+    @pytest.mark.parametrize(
+        "standard,alias",
+        [
+            (standard, alias)
+            for standard, aliases in ROSTER_COLUMN_ALIASES.items()
+            for alias in aliases
+        ],
+    )
+    def test_every_alias_reaches_its_column(self, standard: str, alias: str) -> None:
+        headers = [alias if header == standard else header for header in ROSTER_HEADERS]
+
+        parsed = parse([["101", "Ann", "Mia", "Kolkata", "Salt Lake", "Yes"]], headers)
+
+        expected = ["101", "Ann", "Mia", "Kolkata", "Salt Lake", True, False, False, False, False]
+        assert (
+            roster_value(parsed.employees[0], standard) == expected[ROSTER_HEADERS.index(standard)]
+        )
+
+    def test_no_alias_belongs_to_two_columns(self) -> None:
+        owners: dict[str, str] = {}
+        for standard, aliases in ROSTER_COLUMN_ALIASES.items():
+            for label in (standard, *aliases):
+                assert owners.setdefault(header_key(label), standard) == standard
 
     @pytest.mark.parametrize(
         "bad_row,column",

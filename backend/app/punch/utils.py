@@ -14,9 +14,15 @@ from app.common.spreadsheet import (
     parse_timestamp,
 )
 from app.error import BadRequestException
-from app.punch.enums import PunchColumn
+from app.punch.enums import PUNCH_COLUMN_ALIASES, PunchColumn
 
-REQUIRED_COLUMNS = [column.value for column in PunchColumn]
+REQUIRED_COLUMNS = [
+    PunchColumn.EMPLOYEE_CODE.value,
+    PunchColumn.ATT_DATE.value,
+    PunchColumn.FIRST_PUNCH.value,
+    PunchColumn.END_PUNCH.value,
+]
+OPTIONAL_COLUMNS = [PunchColumn.EMPLOYEE_NAME.value]
 CODE_LIMIT = 100
 
 
@@ -77,7 +83,9 @@ class ImportPlan:
 
 
 def parse_punches(rows: list[tuple[object, ...]], max_rows: int, max_errors: int) -> ParsedPunches:
-    header_index, columns = locate_header(rows, REQUIRED_COLUMNS)
+    header_index, columns = locate_header(
+        rows, REQUIRED_COLUMNS, OPTIONAL_COLUMNS, PUNCH_COLUMN_ALIASES
+    )
     records = data_rows(rows, header_index)
     if not records:
         raise BadRequestException("The access card file has no records")

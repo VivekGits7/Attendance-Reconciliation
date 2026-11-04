@@ -68,7 +68,9 @@ async def preview_roster_file(
     - **file**: roster file, required, xlsx or csv, sent as multipart form data
     - **effective_from**: first day the roster applies, required, a date like 2026-09-01
     - columns are Emp Code, Name, Manager Name, Base Location, Office Location, Monday to Friday
-    - weekday cells must be Yes or blank, Manager Name is optional
+    - common alternative header names and small spelling slips are accepted
+    - weekday cells accept Yes, Y, 1, True, Present, No, N, 0, False or blank
+    - Manager Name is optional
     - files above the import size limit are rejected with 413
     """
     try:

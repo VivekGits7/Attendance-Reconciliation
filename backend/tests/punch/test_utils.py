@@ -2,7 +2,9 @@ from datetime import date, datetime
 
 import pytest
 
+from app.common.spreadsheet import header_key
 from app.error import BadRequestException
+from app.punch.enums import PUNCH_COLUMN_ALIASES
 from app.punch.utils import PunchRecord, parse_punches, plan_import
 from tests.factories import MONDAY, PUNCH_HEADERS, SATURDAY, punch_row
 
@@ -106,6 +108,26 @@ class TestParsePunches:
 
         assert parsed.records[0].first_punch == at(MONDAY, "09:15:00")
         assert parsed.records[0].last_punch == at(MONDAY, "18:00:00")
+
+    def test_alternative_headers_are_read_without_card_or_name_columns(self) -> None:
+        rows = [
+            ("Employee ID", "Attendance Date", "In Time", "Out Time"),
+            ("7", "2026-09-07", "09:15:00", "18:00:00"),
+        ]
+
+        parsed = parse_punches(rows, 100, 50)
+
+        assert parsed.error_count == 0
+        assert parsed.card_names == {}
+        assert parsed.records[0].employee_code == "7"
+        assert parsed.records[0].first_punch == at(MONDAY, "09:15:00")
+        assert parsed.records[0].last_punch == at(MONDAY, "18:00:00")
+
+    def test_no_alias_belongs_to_two_columns(self) -> None:
+        owners: dict[str, str] = {}
+        for standard, aliases in PUNCH_COLUMN_ALIASES.items():
+            for label in (standard, *aliases):
+                assert owners.setdefault(header_key(label), standard) == standard
 
     def test_empty_file_is_rejected(self) -> None:
         with pytest.raises(BadRequestException):

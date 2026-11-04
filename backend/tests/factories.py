@@ -65,7 +65,18 @@ def punch_row(
     ]
 
 
+# openpyxl stamps the save time into the file, so equal rows must reuse their bytes to hash alike.
+_XLSX_CACHE: dict[str, bytes] = {}
+
+
 def xlsx_bytes(rows: list[list[object]], title_rows: int = 0) -> bytes:
+    key = repr((rows, title_rows))
+    if key not in _XLSX_CACHE:
+        _XLSX_CACHE[key] = build_xlsx(rows, title_rows)
+    return _XLSX_CACHE[key]
+
+
+def build_xlsx(rows: list[list[object]], title_rows: int) -> bytes:
     workbook = Workbook()
     sheet = workbook.active
     for index in range(title_rows):

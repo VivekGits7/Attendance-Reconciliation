@@ -109,7 +109,7 @@ class TestPreview:
         assert data["can_save"] is False
         assert data["error_count"] == 1
         assert data["errors"] == [
-            {"row": 4, "column": "Monday", "message": "Use Yes or leave the cell blank"}
+            {"row": 4, "column": "Monday", "message": "Use Yes or No, or leave the cell blank"}
         ]
         assert data["warnings"][0]["column"] == "Manager Name"
 
@@ -132,7 +132,7 @@ class TestPreview:
         response = await preview(client, auth_headers, files)
 
         assert response.status_code == 400
-        assert "Expected columns" in response.json()["error"]["message"]
+        assert "Missing columns: Emp Code" in response.json()["error"]["message"]
 
     async def test_missing_file_returns_422(
         self, client: httpx.AsyncClient, auth_headers: dict

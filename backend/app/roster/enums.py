@@ -1,5 +1,7 @@
 from enum import Enum
 
+from app.common.enums import EMPLOYEE_CODE_ALIASES, EMPLOYEE_NAME_ALIASES
+
 
 class RosterVersionSortBy(str, Enum):
     CREATED_AT = "created_at"
@@ -45,3 +47,85 @@ DAY_COLUMNS = (
     RosterColumn.THURSDAY,
     RosterColumn.FRIDAY,
 )
+DAY_SHORT_NAMES = {
+    RosterColumn.MONDAY: ("Mon",),
+    RosterColumn.TUESDAY: ("Tue", "Tues"),
+    RosterColumn.WEDNESDAY: ("Wed", "Weds"),
+    RosterColumn.THURSDAY: ("Thu", "Thur", "Thurs"),
+    RosterColumn.FRIDAY: ("Fri",),
+}
+DAY_SUFFIXES = ("Present", "Attendance", "Status", "WFO", "Office", "In Office")
+ROSTER_COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
+    RosterColumn.EMP_CODE.value: EMPLOYEE_CODE_ALIASES,
+    RosterColumn.NAME.value: EMPLOYEE_NAME_ALIASES,
+    RosterColumn.MANAGER_NAME.value: (
+        "Reporting Manager",
+        "Reporting Manager Name",
+        "Manager",
+        "Mgr",
+        "Mgr Name",
+        "Manager Full Name",
+        "Line Manager",
+        "Line Manager Name",
+        "Direct Manager",
+        "Immediate Manager",
+        "People Manager",
+        "Functional Manager",
+        "Supervisor",
+        "Supervisor Name",
+        "Reports To",
+        "Reporting To",
+        "Reporting Head",
+        "Reporting Officer",
+        "Team Lead",
+        "Team Lead Name",
+        "TL",
+        "TL Name",
+        "Lead Name",
+    ),
+    RosterColumn.BASE_LOCATION.value: (
+        "Employee Location",
+        "Emp Location",
+        "Home Location",
+        "Base",
+        "Base City",
+        "Base Office",
+        "Base Site",
+        "Base Branch",
+        "City",
+        "Home City",
+        "Posted Location",
+        "Posting Location",
+        "Primary Location",
+    ),
+    RosterColumn.OFFICE_LOCATION.value: (
+        "Work Location",
+        "Location",
+        "Office",
+        "Office Name",
+        "Office City",
+        "Office Site",
+        "Office Branch",
+        "Work Site",
+        "Work Office",
+        "Workplace",
+        "Site",
+        "Site Location",
+        "Branch",
+        "Branch Location",
+        "Assigned Office",
+        "Seat Location",
+        "Attendance Location",
+    ),
+    **{
+        day.value: (
+            *DAY_SHORT_NAMES[day],
+            *(
+                f"{name} {suffix}"
+                for name in (day.value, *DAY_SHORT_NAMES[day])
+                for suffix in DAY_SUFFIXES
+            ),
+        )
+        for day in DAY_COLUMNS
+    },
+}

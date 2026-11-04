@@ -14,7 +14,7 @@ from app.common.spreadsheet import (
     normalize_code,
 )
 from app.error import BadRequestException
-from app.roster.enums import DAY_COLUMNS, RosterColumn, RosterField
+from app.roster.enums import DAY_COLUMNS, ROSTER_COLUMN_ALIASES, RosterColumn, RosterField
 
 REQUIRED_COLUMNS = [
     RosterColumn.EMP_CODE.value,
@@ -24,6 +24,8 @@ REQUIRED_COLUMNS = [
     *(column.value for column in DAY_COLUMNS),
 ]
 OPTIONAL_COLUMNS = [RosterColumn.MANAGER_NAME.value]
+OFFICE_DAY_YES_VALUES = ("yes", "y", "1", "true", "present")
+OFFICE_DAY_NO_VALUES = ("", "no", "n", "0", "false")
 TEXT_LIMITS = {
     RosterColumn.EMP_CODE: 100,
     RosterColumn.NAME: 200,
@@ -77,7 +79,9 @@ class RosterChanges:
 
 
 def parse_roster(rows: list[tuple[object, ...]], max_rows: int, max_errors: int) -> ParsedRoster:
-    header_index, columns = locate_header(rows, REQUIRED_COLUMNS, OPTIONAL_COLUMNS)
+    header_index, columns = locate_header(
+        rows, REQUIRED_COLUMNS, OPTIONAL_COLUMNS, ROSTER_COLUMN_ALIASES
+    )
     records = data_rows(rows, header_index)
     if not records:
         raise BadRequestException("The roster has no employee records")
@@ -117,10 +121,10 @@ def parse_roster(rows: list[tuple[object, ...]], max_rows: int, max_errors: int)
         weekdays: list[bool] = []
         for column in DAY_COLUMNS:
             value = cell_text(record.value(columns, column.value)).lower()
-            if value not in ("", "yes"):
-                issues.add(record.number, column.value, "Use Yes or leave the cell blank")
+            if value not in OFFICE_DAY_YES_VALUES and value not in OFFICE_DAY_NO_VALUES:
+                issues.add(record.number, column.value, "Use Yes or No, or leave the cell blank")
                 row_valid = False
-            weekdays.append(value == "yes")
+            weekdays.append(value in OFFICE_DAY_YES_VALUES)
         if code and code in first_row_by_code:
             issues.add(
                 record.number,

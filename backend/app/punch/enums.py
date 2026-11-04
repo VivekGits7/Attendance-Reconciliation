@@ -1,5 +1,7 @@
 from enum import Enum
 
+from app.common.enums import EMPLOYEE_CODE_ALIASES, EMPLOYEE_NAME_ALIASES
+
 
 class PunchImportSortBy(str, Enum):
     CREATED_AT = "created_at"
@@ -24,3 +26,66 @@ class PunchColumn(str, Enum):
     ATT_DATE = "AttDate"
     FIRST_PUNCH = "FirstPunch"
     END_PUNCH = "EndPunch"
+
+
+PUNCH_COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
+    PunchColumn.EMPLOYEE_CODE.value: EMPLOYEE_CODE_ALIASES,
+    PunchColumn.EMPLOYEE_NAME.value: EMPLOYEE_NAME_ALIASES,
+    PunchColumn.ATT_DATE.value: (
+        "Date",
+        "Attendance Date",
+        "Punch Date",
+        "Swipe Date",
+        "Log Date",
+        "Entry Date",
+        "Access Date",
+        "Transaction Date",
+        "Work Date",
+        "Working Date",
+        "Shift Date",
+        "Day",
+    ),
+    PunchColumn.FIRST_PUNCH.value: (
+        "First Punch Time",
+        "First In",
+        "First Swipe",
+        "In",
+        "In Time",
+        "In Punch",
+        "Time In",
+        "Punch In",
+        "Punch In Time",
+        "Check In",
+        "Check In Time",
+        "Clock In",
+        "Clock In Time",
+        "Swipe In",
+        "Entry Time",
+        "Login Time",
+        "Start Time",
+        "Start Punch",
+        "Arrival Time",
+    ),
+    PunchColumn.END_PUNCH.value: (
+        "Last Punch",
+        "Last Punch Time",
+        "End Punch Time",
+        "Last Out",
+        "Last Swipe",
+        "Out",
+        "Out Time",
+        "Out Punch",
+        "Time Out",
+        "Punch Out",
+        "Punch Out Time",
+        "Check Out",
+        "Check Out Time",
+        "Clock Out",
+        "Clock Out Time",
+        "Swipe Out",
+        "Exit Time",
+        "Logout Time",
+        "End Time",
+        "Departure Time",
+    ),
+}
