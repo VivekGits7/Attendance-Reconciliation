@@ -3,10 +3,11 @@ from datetime import date
 import pytest
 
 from app.common.enums import Weekday
-from app.common.spreadsheet import header_key
+from app.common.spreadsheet import TEMPLATE_GUIDE_SHEET, header_key
 from app.error import BadRequestException
-from app.roster.enums import ROSTER_COLUMN_ALIASES, RosterField
+from app.roster.enums import ROSTER_COLUMN_ALIASES, RosterColumn, RosterField
 from app.roster.utils import (
+    ATTRIBUTE_FIELDS,
     RosterRow,
     RosterSnapshot,
     manager_count,
@@ -19,7 +20,7 @@ LEGACY_HEADERS = [header for header in ROSTER_HEADERS if header != "Manager Name
 
 
 def parse(rows: list[list[object]], headers: list[str] = ROSTER_HEADERS, max_rows: int = 100):
-    return parse_roster([tuple(headers), *(tuple(row) for row in rows)], max_rows, 50)
+    return parse_roster([(None, [tuple(headers), *(tuple(row) for row in rows)])], max_rows, 50)
 
 
 def row(code: str, **changes: object) -> RosterRow:
@@ -110,7 +111,7 @@ class TestParseRoster:
 
         assert parsed.error_count == 0
         assert parsed.employees[0] == RosterRow(
-            "101", "Ann", "Mia", "Kolkata", "Salt Lake", (True, False, False, False, False)
+            "101", "Ann", "Mia", (True, False, False, False, False), "Kolkata", "Salt Lake"
         )
 
     @pytest.mark.parametrize(
@@ -118,6 +119,7 @@ class TestParseRoster:
         [
             (standard, alias)
             for standard, aliases in ROSTER_COLUMN_ALIASES.items()
+            if standard in ROSTER_HEADERS
             for alias in aliases
         ],
     )
@@ -130,6 +132,35 @@ class TestParseRoster:
         assert (
             roster_value(parsed.employees[0], standard) == expected[ROSTER_HEADERS.index(standard)]
         )
+
+    @pytest.mark.parametrize(
+        "field,label",
+        [
+            (ATTRIBUTE_FIELDS[RosterColumn(standard)], label)
+            for standard, aliases in ROSTER_COLUMN_ALIASES.items()
+            if RosterColumn(standard) in ATTRIBUTE_FIELDS
+            for label in (standard, *aliases)
+        ],
+    )
+    def test_optional_attribute_headers_are_read(self, field: str, label: str) -> None:
+        parsed = parse([[*roster_row(101, "Ann"), "value"]], [*ROSTER_HEADERS, label])
+
+        assert parsed.warning_count == 0
+        assert getattr(parsed.employees[0], field) == "value"
+
+    def test_missing_optional_columns_do_not_stop_the_upload(self) -> None:
+        parsed = parse([roster_row(101, "Ann")])
+
+        employee = parsed.employees[0]
+        assert parsed.error_count == 0
+        assert (employee.leader, employee.department, employee.remarks) == (None, None, None)
+
+    def test_blank_locations_become_none(self) -> None:
+        parsed = parse([[101, "Ann", "Mia", "", " ", "Yes", None, None, None, None]])
+
+        assert parsed.error_count == 0
+        assert parsed.employees[0].base_location is None
+        assert parsed.employees[0].office_location is None
 
     def test_no_alias_belongs_to_two_columns(self) -> None:
         owners: dict[str, str] = {}
@@ -157,12 +188,129 @@ class TestParseRoster:
         assert parsed.errors[0].column == column
         assert parsed.errors[0].row == 2
 
-    def test_duplicate_codes_after_normalising_are_errors(self) -> None:
-        parsed = parse([roster_row(" a1", "One"), roster_row("A1 ", "Two")])
+    def test_identical_duplicate_rows_merge_quietly(self) -> None:
+        parsed = parse([roster_row(" a1", "One"), roster_row("A1 ", "One")])
+
+        assert parsed.error_count == 0
+        assert parsed.warning_count == 0
+        assert len(parsed.employees) == 1
+
+    def test_duplicate_with_different_office_days_keeps_the_first_and_reports_it(self) -> None:
+        parsed = parse(
+            [
+                roster_row("a1", "One", days=("monday",)),
+                roster_row("A1", "One", days=("friday",)),
+            ]
+        )
 
         assert parsed.error_count == 1
-        assert "also on row 2" in parsed.errors[0].message
-        assert [employee.employee_name for employee in parsed.employees] == ["One"]
+        assert "also on row 2 with different office days" in parsed.errors[0].message
+        assert parsed.employees[0].office_days == [Weekday.MONDAY]
+
+    def test_duplicate_with_a_different_name_or_level_is_a_warning(self) -> None:
+        headers = [*ROSTER_HEADERS, "Level"]
+        parsed = parse(
+            [[*roster_row(1, "One"), "L1"], [*roster_row(1, "Uno"), "L2"]],
+            headers,
+        )
+
+        assert parsed.error_count == 0
+        assert parsed.warning_count == 1
+        assert "different employee name, level" in parsed.warnings[0].message
+        assert parsed.employees[0].employee_name == "One"
+
+    def test_blank_roster_needs_a_remark(self) -> None:
+        headers = [*ROSTER_HEADERS, "Remarks"]
+        parsed = parse(
+            [[*roster_row(1, "One", days=()), None], [*roster_row(2, "Two", days=()), "Remote"]],
+            headers,
+        )
+
+        assert parsed.warning_count == 1
+        assert parsed.warnings[0].row == 2
+        assert parsed.warnings[0].message == "This person has no office days and no remark"
+        assert len(parsed.employees) == 2
+
+    def test_missing_manager_is_kept_and_reported(self) -> None:
+        parsed = parse([roster_row(1, "One", None)])
+
+        assert parsed.error_count == 0
+        assert parsed.warnings[0].column == "Manager Name"
+        assert parsed.employees[0].manager_name is None
+
+    def test_unrecognised_columns_are_reported(self) -> None:
+        parsed = parse([[*roster_row(1, "One"), "x"]], [*ROSTER_HEADERS, "Favourite Colour"])
+
+        assert parsed.warnings[0].column == "Favourite Colour"
+        assert parsed.warnings[0].row == 1
+        assert len(parsed.employees) == 1
+
+    def test_sheets_are_merged_and_remember_where_each_row_came_from(self) -> None:
+        parsed = parse_roster(
+            [
+                ("Team A", [tuple(ROSTER_HEADERS), tuple(roster_row(1, "One"))]),
+                ("Team B", [tuple(ROSTER_HEADERS), tuple(roster_row(2, "Two"))]),
+            ],
+            100,
+            50,
+        )
+
+        assert [(row.employee_code, row.source_sheet) for row in parsed.employees] == [
+            ("1", "Team A"),
+            ("2", "Team B"),
+        ]
+
+    def test_duplicate_across_sheets_names_the_first_sheet(self) -> None:
+        parsed = parse_roster(
+            [
+                ("Team A", [tuple(ROSTER_HEADERS), tuple(roster_row(1, "One", days=("monday",)))]),
+                ("Team B", [tuple(ROSTER_HEADERS), tuple(roster_row(1, "One", days=("friday",)))]),
+            ],
+            100,
+            50,
+        )
+
+        assert parsed.errors[0].sheet == "Team B"
+        assert 'also on row 2 of "Team A"' in parsed.errors[0].message
+
+    def test_sheet_without_a_header_is_skipped_and_reported(self) -> None:
+        parsed = parse_roster(
+            [
+                ("Notes", [("Please read me",)]),
+                ("Empty", []),
+                ("Team A", [tuple(ROSTER_HEADERS), tuple(roster_row(1, "One"))]),
+            ],
+            100,
+            50,
+        )
+
+        assert len(parsed.employees) == 1
+        assert parsed.warning_count == 1
+        assert parsed.warnings[0].sheet == "Notes"
+        assert "skipped" in parsed.warnings[0].message
+
+    def test_template_guide_sheet_is_ignored(self) -> None:
+        parsed = parse_roster(
+            [
+                ("Roster", [tuple(ROSTER_HEADERS), tuple(roster_row(1, "One"))]),
+                (TEMPLATE_GUIDE_SHEET, [("Fill the Roster sheet",)]),
+            ],
+            100,
+            50,
+        )
+
+        assert parsed.warning_count == 0
+
+    def test_row_limit_counts_every_sheet(self) -> None:
+        with pytest.raises(BadRequestException):
+            parse_roster(
+                [
+                    ("A", [tuple(ROSTER_HEADERS), tuple(roster_row(1, "One"))]),
+                    ("B", [tuple(ROSTER_HEADERS), tuple(roster_row(2, "Two"))]),
+                ],
+                1,
+                50,
+            )
 
     def test_empty_roster_is_rejected(self) -> None:
         with pytest.raises(BadRequestException):
@@ -176,7 +324,7 @@ class TestParseRoster:
 
     def test_missing_columns_are_rejected(self) -> None:
         with pytest.raises(BadRequestException):
-            parse_roster([("Emp Code", "Name")], 10, 10)
+            parse_roster([(None, [("Emp Code", "Name")])], 10, 10)
 
     def test_manager_name_variants_produce_warnings(self) -> None:
         parsed = parse(
@@ -230,6 +378,14 @@ class TestPlanChanges:
             RosterField.BASE_LOCATION,
             RosterField.OFFICE_LOCATION,
         ]
+
+    def test_new_attributes_are_compared_but_the_source_sheet_is_not(self) -> None:
+        changes = plan_changes(
+            [row("1", source_sheet="Team A")],
+            [row("1", source_sheet="Team B", remarks="Leave: 3-5 Nov", level="L2")],
+        )
+
+        assert changes.changed[0][1] == [RosterField.LEVEL, RosterField.REMARKS]
 
     def test_first_roster_marks_everyone_added(self) -> None:
         changes = plan_changes([], [row("1"), row("2")])

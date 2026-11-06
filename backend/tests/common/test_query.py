@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.common.dates import iter_dates, last_complete_week
+from app.common.dates import iter_dates, last_complete_month, last_complete_week
 from app.common.enums import SortOrder
 from app.common.query import (
     SqlFilter,
@@ -69,6 +69,19 @@ def test_last_complete_week_is_previous_monday_to_sunday(
     today: date, expected: tuple[date, date]
 ) -> None:
     assert last_complete_week(today) == expected
+
+
+@pytest.mark.parametrize(
+    "today,expected",
+    [
+        (date(2026, 11, 5), (date(2026, 10, 1), date(2026, 10, 31))),
+        (date(2026, 3, 1), (date(2026, 2, 1), date(2026, 2, 28))),
+        (date(2027, 1, 31), (date(2026, 12, 1), date(2026, 12, 31))),
+    ],
+    ids=["mid_month", "first_day_and_february", "across_new_year"],
+)
+def test_last_complete_month(today: date, expected: tuple[date, date]) -> None:
+    assert last_complete_month(today) == expected
 
 
 def test_iter_dates_is_inclusive() -> None:

@@ -26,6 +26,11 @@ class UnmatchedPreviewItem(BaseModel):
     days: int = Field(description="Days with punches", examples=[25])
 
 
+class RosterWithoutSwipesItem(BaseModel):
+    employee_code: str = Field(description="Code on the roster", examples=["10004"])
+    employee_name: str = Field(description="Name on the roster", examples=["Employee Four"])
+
+
 class PunchPreviewData(BaseModel):
     file_name: str = Field(description="Uploaded file name", examples=["Access_Card_Data.xlsx"])
     can_import: bool = Field(
@@ -52,6 +57,9 @@ class PunchPreviewData(BaseModel):
         description="Before and after times for pending updates"
     )
     unmatched: list[UnmatchedPreviewItem] = Field(description="Codes not on the roster")
+    roster_without_swipes: list[RosterWithoutSwipesItem] = Field(
+        description="Rostered employees with no swipe in this file"
+    )
 
 
 class PunchPreviewResponse(BaseResponse):
@@ -81,6 +89,9 @@ class PunchPreviewResponse(BaseResponse):
                     "conflicts": [],
                     "unmatched": [
                         {"employee_code": "70002", "card_name": "Security Staff", "days": 25}
+                    ],
+                    "roster_without_swipes": [
+                        {"employee_code": "10004", "employee_name": "Employee Four"}
                     ],
                 },
             }
@@ -204,6 +215,7 @@ class PunchListResponse(PaginatedResponse):
 
 class UnmatchedItem(BaseModel):
     employee_code: str = Field(description="Code missing from the roster", examples=["70002"])
+    card_name: str | None = Field(description="Name on the card file", examples=["Security Staff"])
     days: int = Field(description="Days with punches in the period", examples=[25])
     first_date: date = Field(description="First punch date", examples=["2026-09-01"])
     last_date: date = Field(description="Last punch date", examples=["2026-09-25"])

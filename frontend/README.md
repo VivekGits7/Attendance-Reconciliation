@@ -12,13 +12,15 @@ Set `API_URL` in `.env` using `.env.example`. The backend must allow the fronten
 
 ## One workspace
 
-After sign-in, everything lives at `/`. Header navigation scrolls to sections on that page. Employee details, HR reviews, imports, exports, and saved report history open in dialogs. There are no separate feature pages, profile page, or file manager.
+After sign-in, everything lives at `/`. Header navigation scrolls to sections on that page. Employee details open in a side drawer. Imports, exports, manager packs, remark decisions and saved report history open in dialogs. There are no separate feature pages, profile page, or file manager.
 
-- **Overview:** Reporting dates, reporting manager, saved reports, compliance totals, employee rankings, and weekly trends.
-- **Employee attendance:** Server search, findings, attention and review filters, sorting, pagination, daily records, and HR review notes.
+- **Non-compliance:** The landing view. Dates, saved reports, Manager, Leader, Department, Category, BU, Level and Office filters, one KPI strip, a dense sortable table with exception tags, and two small charts, compliance by manager and a weekly or monthly trend.
+- **HR review:** Remarks the system could not read, every remark and how it was read, HR decisions, the keyword list, and data errors from roster uploads.
 - **Source records:** Employee schedules, effective roster versions, manager directory, access-card records, import history, unmatched codes, and team compliance.
 - **Holiday calendar:** Add and remove office holidays. New reports reflect changes; snapshots retain their original data.
-- **Workspace activity:** Filtered history of imports, reports, reviews, exports, and holiday changes.
+- **Workspace activity:** Filtered history of imports, reports, reviews, exports, remark changes, manager packs, and holiday changes.
+
+The monthly flow runs top to bottom: upload the roster and swipes, settle remarks in HR review, save the period, download the manager packs, then upload the filled packs to close open items.
 
 Roster and access-card imports use direct multipart requests. Choose a spreadsheet in a dialog, preview the returned data and issues, and explicitly approve it before records are saved. No S3 upload IDs are required. Excel and CSV exports download directly from the backend.
 
@@ -45,7 +47,7 @@ bun run api:generate
 bun run build
 ```
 
-The generated request, response, and filter types reflect the active backend. [API_COVERAGE.md](API_COVERAGE.md) maps endpoints to the single-page workspace.
+The generated request, response, and filter types reflect the active backend.
 
 ## Validation
 

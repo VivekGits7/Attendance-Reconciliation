@@ -29,6 +29,12 @@ class AuditAction(str, Enum):
     REPORT_SAVED = "report_saved"
     REVIEW_UPDATED = "review_updated"
     REPORT_EXPORTED = "report_exported"
+    REMARK_KEYWORD_CREATED = "remark_keyword_created"
+    REMARK_KEYWORD_UPDATED = "remark_keyword_updated"
+    REMARK_KEYWORD_DELETED = "remark_keyword_deleted"
+    REMARK_OVERRIDE_SAVED = "remark_override_saved"
+    MANAGER_PACKS_EXPORTED = "manager_packs_exported"
+    ACTIONS_IMPORTED = "actions_imported"
 
 
 class AuditEntity(str, Enum):
@@ -36,6 +42,7 @@ class AuditEntity(str, Enum):
     PUNCH_IMPORT = "punch_import"
     HOLIDAY = "holiday"
     REPORT = "report"
+    REMARK = "remark"
 
 
 WEEKDAYS = tuple(Weekday)

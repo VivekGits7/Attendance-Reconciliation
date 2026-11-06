@@ -15,6 +15,22 @@ class DayStatus(str, Enum):
     HOLIDAY = "holiday"
     WEEKEND = "weekend"
     NOT_ON_ROSTER = "not_on_roster"
+    EXCUSED = "excused"
+    UNROSTERED_PRESENT = "unrostered_present"
+
+
+class ExceptionType(str, Enum):
+    ROSTERED_ABSENT = "rostered_absent"
+    UNROSTERED_PRESENCE = "unrostered_presence"
+    LOW_COMPLIANCE = "low_compliance"
+    REPEAT = "repeat"
+    ROSTER_GAP = "roster_gap"
+    REMARK_REVIEW = "remark_review"
+
+
+class ActionStatus(str, Enum):
+    OPEN = "open"
+    DONE = "done"
 
 
 class ReportEmployeeSortBy(str, Enum):
@@ -23,6 +39,7 @@ class ReportEmployeeSortBy(str, Enum):
     MANAGER_NAME = "manager_name"
     COMPLIANCE = "compliance"
     MISSED_DAYS = "missed_days"
+    EXCEPTIONS = "exceptions"
 
 
 class ManagerSortBy(str, Enum):
@@ -43,6 +60,16 @@ class ExportFormat(str, Enum):
     CSV = "csv"
 
 
+class TrendView(str, Enum):
+    WEEKLY = "weekly"
+    MONTHLY = "monthly"
+
+
+class ExportView(str, Enum):
+    FULL = "full"
+    LEADER_SUMMARY = "leader_summary"
+
+
 class ImportSource(str, Enum):
     ROSTER = "roster"
     PUNCHES = "punches"
@@ -54,3 +81,14 @@ FINDING_LABELS = {
     Finding.ABSENT_ALL_DAYS: "Absent on all expected days",
     Finding.NOT_SCHEDULED: "Not scheduled",
 }
+EXCEPTION_LABELS = {
+    ExceptionType.ROSTERED_ABSENT: "Rostered but absent",
+    ExceptionType.UNROSTERED_PRESENCE: "Unrostered presence",
+    ExceptionType.LOW_COMPLIANCE: "Low compliance",
+    ExceptionType.REPEAT: "Repeat non-compliance",
+    ExceptionType.ROSTER_GAP: "Roster gap",
+    ExceptionType.REMARK_REVIEW: "Remark review",
+}
+ACTIONABLE_EXCEPTIONS = frozenset(
+    {ExceptionType.ROSTERED_ABSENT, ExceptionType.LOW_COMPLIANCE, ExceptionType.REPEAT}
+)

@@ -11,8 +11,8 @@ import { showToast } from "@/utils/toast";
 import { cn } from "@/utils/cn";
 
 const navigation = [
-  { id: "overview", label: "Overview" },
-  { id: "attendance", label: "Employee attendance" },
+  { id: "attendance", label: "Non-compliance" },
+  { id: "review", label: "HR review" },
   { id: "records", label: "Source records" },
   { id: "holidays", label: "Holidays" },
   { id: "activity", label: "Activity" },
@@ -25,7 +25,7 @@ export default function Layout() {
   const email = user?.email;
   const { resolvedTheme, setTheme } = useTheme();
   const [busy, setBusy] = useState(false);
-  const [active, setActive] = useState("overview");
+  const [active, setActive] = useState("attendance");
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -55,7 +55,7 @@ export default function Layout() {
       <header className="workspace-header">
         <div className="workspace-container brand-row">
           <a
-            href="#overview"
+            href="#attendance"
             className="brand"
             aria-label="TCG Digital attendance overview"
           >
@@ -100,7 +100,7 @@ export default function Layout() {
             </span>
             <Button
               variant="ghost"
-              className="px-3 text-white/80 hover:bg-white/10 hover:text-white"
+              className="min-h-9 px-2.5 text-white/85 hover:bg-white/10 hover:text-white max-md:min-h-11"
               aria-label={
                 resolvedTheme === "dark"
                   ? "Switch to light theme"
@@ -118,7 +118,7 @@ export default function Layout() {
             </Button>
             <Button
               variant="secondary"
-              className="sign-out border-white/40 bg-transparent text-white hover:bg-white/10"
+              className="sign-out min-h-9 border-white/40 bg-transparent px-3 text-xs text-white hover:bg-white/10 max-md:min-h-11"
               busy={busy}
               onClick={async () => {
                 setBusy(true);
@@ -141,12 +141,6 @@ export default function Layout() {
       <main id="main" className="workspace-container workspace-main">
         <Outlet />
       </main>
-      <footer className="workspace-container workspace-footer">
-        <span>TCG Digital · Attendance workspace</span>
-        <span>
-          Kolkata, India <span className="footer-dot">·</span> Asia / Kolkata
-        </span>
-      </footer>
     </div>
   );
 }

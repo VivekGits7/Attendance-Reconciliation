@@ -6,7 +6,7 @@ import httpx
 import pytest
 from openpyxl import load_workbook
 
-from app.common.dates import last_complete_week, local_today
+from app.common.dates import last_complete_month, local_today
 from app.report.utils import EMPLOYEE_HEADERS
 from tests.factories import (
     PUNCH_HEADERS,
@@ -59,6 +59,16 @@ class TestDashboard:
             "absent_all_days": 1,
             "not_scheduled": 1,
             "reviewed": 0,
+            "exceptions": 6,
+            "open_items": 2,
+            "exception_counts": {
+                "rostered_absent": 2,
+                "unrostered_presence": 1,
+                "low_compliance": 2,
+                "repeat": 0,
+                "roster_gap": 2,
+                "remark_review": 0,
+            },
         }
         assert [(item["rank"], item["employee_code"]) for item in data["top"]] == [
             (1, "10002"),
@@ -110,11 +120,11 @@ class TestDashboard:
             {"holiday_date": "2026-09-09", "description": "Festival"}
         ]
 
-    async def test_defaults_to_last_full_week(
+    async def test_defaults_to_last_full_month(
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         await save_roster(client, auth_headers, effective_from=date(2026, 1, 1))
-        start, end = last_complete_week(local_today())
+        start, end = last_complete_month(local_today())
 
         response = await get(client, "/api/reports/dashboard", auth_headers)
 
@@ -194,6 +204,24 @@ class TestEmployeeRows:
             "finding": "some_missed",
             "missed_dates": ["2026-09-09"],
             "review": None,
+            "exceptions": ["rostered_absent", "low_compliance"],
+            "on_roster": True,
+            "swipe_days": 2,
+            "excused_days": 0,
+            "unrostered_dates": [],
+            "leader": None,
+            "department": None,
+            "category": None,
+            "business_unit": None,
+            "level": None,
+            "office_location": "Kolkata Office",
+            "remark": None,
+            "remark_category": None,
+            "remark_keyword": None,
+            "review_reason": None,
+            "action_taken": None,
+            "action_remarks": None,
+            "needs_action": True,
         }
         assert await codes(finding="absent_all_days") == ["10003"]
         assert await codes(finding="not_scheduled") == ["10004"]
@@ -257,13 +285,13 @@ class TestEmployeeDays:
         assert data["days"][0]["weekday"] == "monday"
         assert data["days"][5]["first_punch"] == "2026-09-12T10:00:00"
 
-    async def test_code_not_on_roster_returns_404(
+    async def test_code_with_no_roster_row_or_swipes_returns_404(
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         await seed_week(client, auth_headers)
 
         response = await get(
-            client, "/api/reports/employees/70002/days", auth_headers, **week_params()
+            client, "/api/reports/employees/99999/days", auth_headers, **week_params()
         )
 
         assert response.status_code == 404
@@ -526,13 +554,16 @@ class TestExport:
         workbook = load_workbook(io.BytesIO(response.content))
         assert workbook.sheetnames == [
             "Summary",
-            "Top 5",
-            "Bottom 5",
-            "Weekly trend",
+            "Exceptions",
             "Employees",
+            "Compliance by manager",
+            "Compliance trend",
+            "Remarks",
+            "Holidays",
             "Missed dates",
             "Daily attendance",
-            "Managers",
+            "Roster gaps",
+            "Data errors",
         ]
         daily = list(workbook["Daily attendance"].iter_rows(values_only=True))
         assert len(daily) == 1 + 5 * 7
@@ -561,7 +592,7 @@ class TestExport:
         assert sections["Employees"][0] == EMPLOYEE_HEADERS
         assert len(sections["Employees"]) == 6
         assert len(sections["Daily attendance"]) == 1 + 5 * 7
-        assert sections["Top 5"][1][2] == "10002"
+        assert sections["Exceptions"][0] == ["Exception", "People"]
 
     async def test_manager_csv_export_for_attention_only(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -579,8 +610,38 @@ class TestExport:
         sections = csv_sections(response.content)
         assert [row[0] for row in sections["Employees"][1:]] == ["10001"]
         summary = {row[0]: row[1] for row in sections["Summary"][1:]}
-        assert summary["Employees"] == "2"
+        assert summary["Employees rostered"] == "2"
         assert summary["Employees listed"] == "1"
+
+    async def test_export_lists_every_screen_selection(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await client.post(
+            "/api/reports/export",
+            json=week_params(
+                format="csv",
+                search="one",
+                has_exceptions=True,
+                exception_type="rostered_absent",
+                action_status="open",
+                sort_by="compliance",
+                trend_view="monthly",
+            ),
+            headers=auth_headers,
+        )
+
+        sections = csv_sections(response.content)
+        summary = {row[0]: row[1] for row in sections["Summary"][1:]}
+        assert summary["Search"] == "one"
+        assert summary["Showing"] == "Non-compliance"
+        assert summary["Exception"] == "Rostered but absent"
+        assert summary["Action state"] == "Open items"
+        assert summary["Leader"] == "All leaders"
+        assert summary["Sorted by"] == "Compliance, ascending"
+        assert summary["Trend"] == "Month"
+        assert sections["Compliance trend"][0][0] == "Month"
 
     async def test_export_follows_the_table_filters(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -641,9 +702,11 @@ class TestExport:
             'attachment; filename="attendance_2026-09-07_2026-09-13.pdf"'
         )
         assert response.content == b"%PDF-1.7 fake"
-        assert '<td class="name"><strong>Employee One</strong>' in printed[0]
-        assert '<td class="name"><strong>Employee Two</strong>' not in printed[0]
-        assert "Search: one" in printed[0]
+        assert '<td class="person"><strong>Employee One</strong>' in printed[0]
+        assert '<td class="person"><strong>Employee Two</strong>' not in printed[0]
+        assert "<dt>Search</dt><dd>one</dd>" in printed[0]
+        assert "<dt>Leader</dt><dd>All leaders</dd>" in printed[0]
+        assert "<dt>Trend</dt><dd>Week</dd>" in printed[0]
 
     async def test_pdf_printer_failure_returns_503(
         self, client: httpx.AsyncClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch
@@ -685,8 +748,8 @@ class TestExport:
         )
 
         rows = {row[0]: row for row in csv_sections(response.content)["Employees"][1:]}
-        assert rows["10003"][9:] == ["Yes", "Checked"]
-        assert rows["10001"][9] == "No"
+        assert rows["10003"][13:15] == ["Yes", "Checked"]
+        assert rows["10001"][13] == "No"
         assert [row[0] for row in csv_sections(reviewed_only.content)["Employees"][1:]] == ["10003"]
 
     async def test_export_without_roster_is_an_empty_report(
@@ -739,7 +802,16 @@ class TestImportTemplate:
         workbook = load_workbook(io.BytesIO(response.content))
         assert workbook.sheetnames == ["Roster", "How to fill"]
         upload = workbook["Roster"]
-        assert [cell.value for cell in upload[1]] == ROSTER_HEADERS
+        headers = [cell.value for cell in upload[1]]
+        assert headers[: len(ROSTER_HEADERS)] == ROSTER_HEADERS
+        assert headers[len(ROSTER_HEADERS) :] == [
+            "Leader",
+            "Department",
+            "Category",
+            "BU",
+            "Level",
+            "Remarks",
+        ]
         assert upload.max_row == 4
         assert all(str(row[0].value).startswith("e.g. ") for row in upload.iter_rows(min_row=2))
 

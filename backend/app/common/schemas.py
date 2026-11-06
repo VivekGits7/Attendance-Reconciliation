@@ -18,6 +18,7 @@ class FileIssueData(BaseModel):
     row: int | None = Field(description="Spreadsheet row number", examples=[12])
     column: str | None = Field(description="Column with the problem", examples=["Tuesday"])
     message: str = Field(description="What needs fixing", examples=["Use Yes or leave blank"])
+    sheet: str | None = Field(description="Workbook sheet with the problem", examples=["Roster"])
 
 
 class ErrorDetail(BaseModel):
@@ -166,7 +167,9 @@ COMMON_ERROR_RESPONSES = {
 
 
 class RootData(BaseModel):
-    app_name: str = Field(description="Application name", examples=["Attendance API"])
+    app_name: str = Field(
+        description="Application name", examples=["Attendance Reconciliation API"]
+    )
     version: str = Field(description="Application version", examples=["0.1.0"])
 
 
@@ -177,7 +180,7 @@ class RootResponse(BaseResponse):
             "example": {
                 "success": True,
                 "message": "API is running",
-                "data": {"app_name": "Attendance API", "version": "0.1.0"},
+                "data": {"app_name": "Attendance Reconciliation API", "version": "0.1.0"},
             }
         }
     )

@@ -49,7 +49,7 @@ ALL_DAYS = (True, True, True, True, True)
 
 
 def employee(code: str, weekdays=ALL_DAYS, manager: str | None = "Manager One") -> RosterRow:
-    return RosterRow(code, f"Employee {code}", manager, "Kolkata", "Office", weekdays)
+    return RosterRow(code, f"Employee {code}", manager, weekdays, "Kolkata", "Office")
 
 
 def snapshot(effective: date, *employees: RosterRow) -> RosterSnapshot:
@@ -339,36 +339,43 @@ def test_workbook_has_all_sheets_and_neutralises_formulas() -> None:
 
     assert workbook.sheetnames == [
         "Summary",
-        "Top 5",
-        "Bottom 5",
-        "Weekly trend",
+        "Exceptions",
         "Employees",
+        "Compliance by manager",
+        "Compliance trend",
+        "Remarks",
+        "Holidays",
         "Missed dates",
         "Daily attendance",
-        "Managers",
+        "Roster gaps",
+        "Data errors",
     ]
     summary = {row[0]: row[1] for row in workbook["Summary"].iter_rows(values_only=True)}
-    assert summary["Overall compliance %"] == 50.0
+    assert summary["Compliance %"] == 50.0
+    assert summary["Employees rostered"] == 2
     assert summary["Type"] == "Saved report"
     assert summary["Reviewed"] == 1
     assert summary["Holidays"] == "2026-09-09 Festival"
     assert summary["Employee list filters"] == "Sorted by employee name, ascending"
     employees = list(workbook["Employees"].iter_rows(values_only=True))
-    assert employees[1][:8] == ("1", "Employee 1", "Manager One", 2, 1, 1, 50.0, "Missed days")
-    assert employees[1][8:] == ("2026-09-08", "Yes", "Checked")
+    assert employees[1][:7] == ("1", "Employee 1", "Manager One", 2, 1, 0, 50.0)
+    assert employees[1][8:12] == ("Reviewed", 1, "Missed days", "2026-09-08")
+    assert employees[1][13:15] == ("Yes", "Checked")
     assert employees[2][0] == "'=cmd"
     assert employees[2][6] == "Not applicable"
-    top = list(workbook["Top 5"].iter_rows(values_only=True))
-    assert top[1][:4] == (1, 1, "1", "Employee 1")
-    trend = list(workbook["Weekly trend"].iter_rows(values_only=True))
+    exceptions = list(workbook["Exceptions"].iter_rows(values_only=True))
+    assert exceptions[0] == ("Exception", "People")
+    assert [row[0] for row in exceptions[1:]][:2] == ["Rostered but absent", "Low compliance"]
+    assert list(workbook["Holidays"].iter_rows(values_only=True))[1][1] == "Festival"
+    trend = list(workbook["Compliance trend"].iter_rows(values_only=True))
     assert trend[1][2:] == (2, 1, 50.0)
     missed = list(workbook["Missed dates"].iter_rows(values_only=True))
     assert missed[1][:3] == ("1", "Employee 1", "Manager One")
     daily = list(workbook["Daily attendance"].iter_rows(values_only=True))
     assert daily[1][4:8] == ("Monday", "Present", "09:05", "18:10")
     assert daily[2][5] == "Absent"
-    assert daily[3][5:] == ("Holiday", None, None, "Festival")
-    managers = list(workbook["Managers"].iter_rows(values_only=True))
+    assert daily[3][5:9] == ("Holiday", None, None, "Festival")
+    managers = list(workbook["Compliance by manager"].iter_rows(values_only=True))
     assert managers[1][:2] == (1, "Manager One")
     assert managers[2][0] == "Not applicable"
 
@@ -380,18 +387,21 @@ def test_csv_stacks_every_section_with_bom() -> None:
     sections = csv_sections(data)
     assert list(sections) == [
         "Summary",
-        "Top 5",
-        "Bottom 5",
-        "Weekly trend",
+        "Exceptions",
         "Employees",
+        "Compliance by manager",
+        "Compliance trend",
+        "Remarks",
+        "Holidays",
         "Missed dates",
         "Daily attendance",
-        "Managers",
+        "Roster gaps",
+        "Data errors",
     ]
     employees = sections["Employees"]
     assert employees[0][0] == "Employee code"
     assert employees[1][:3] == ["1", "Employee 1", "Manager One"]
-    assert employees[1][9:] == ["", ""]
+    assert employees[1][13:15] == ["", ""]
     assert sections["Daily attendance"][1][6:8] == ["09:05", "18:10"]
 
 
@@ -403,13 +413,14 @@ def test_pdf_html_mirrors_the_dashboard_and_escapes_names() -> None:
 
     assert "Week 37" in html
     assert "Saved report" in html
-    assert "Top 5 compliance" in html and "Bottom 5 compliance" in html
+    for label in ("Employees rostered", "Rostered days", "Compliant days", "Open items"):
+        assert label in html
+    assert "Compliance by manager" in html and "Compliance trend" in html
     assert "50.0%" in html
     assert "Sorted by employee name, ascending" in html
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
-    assert "1 day missed" in html
-    assert "Reviewed" in html and "Checked" in html
+    assert '<td class="done">Reviewed</td>' in html
 
 
 def test_trend_chart_skips_weeks_without_expected_days() -> None:

@@ -30,7 +30,7 @@ from app.config import settings  # noqa: E402
 from app.limiter import limiter  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 
-SCHEMA_FILES = ("auth", "roster", "punch", "holiday", "report", "activity")
+SCHEMA_FILES = ("auth", "roster", "punch", "holiday", "remark", "report", "activity")
 TEST_PASSWORD = "SecurePass123"
 _PASSWORD_HASH: dict[str, str] = {}
 

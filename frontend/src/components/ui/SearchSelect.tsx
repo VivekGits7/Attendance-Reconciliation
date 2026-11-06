@@ -150,7 +150,7 @@ export function SearchSelect<T = undefined>({
         <div
           ref={popup}
           data-popover
-          className="fixed z-[70] flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-foreground shadow-xl"
+          className="fixed z-[70] flex flex-col overflow-hidden rounded-md border border-border bg-surface text-foreground shadow-lg"
           style={position}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
@@ -174,14 +174,14 @@ export function SearchSelect<T = undefined>({
             }
           }}
         >
-          <div className="relative shrink-0 border-b border-border p-2">
-            <Search size={15} className="pointer-events-none absolute left-5 top-5 text-muted-foreground" />
+          <div className="relative shrink-0 border-b border-border p-1">
+            <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               ref={searchInput}
               aria-label={searchPlaceholder}
               aria-controls={`${id}-list`}
               aria-activedescendant={`${id}-option-${active}`}
-              className="min-h-10 pl-9 text-sm"
+              className="min-h-8 rounded pl-7 text-xs max-md:min-h-11"
               placeholder={searchPlaceholder}
               autoComplete="off"
               maxLength={200}
@@ -189,7 +189,7 @@ export function SearchSelect<T = undefined>({
               onChange={(event) => { setSearch(event.target.value); setLoading(true); }}
             />
           </div>
-          <div id={`${id}-list`} role="listbox" aria-label={ariaLabel} aria-busy={loading} className="min-h-0 overflow-y-auto p-1.5">
+          <div id={`${id}-list`} role="listbox" aria-label={ariaLabel} aria-busy={loading} className="min-h-0 overflow-y-auto p-1">
             {options.map((option, index) => (
               <button
                 id={`${id}-option-${index}`}
@@ -198,19 +198,19 @@ export function SearchSelect<T = undefined>({
                 role="option"
                 aria-selected={value === option.value}
                 tabIndex={-1}
-                className={cn("flex min-h-10 w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted", active === index && "bg-muted", value === option.value && "font-medium text-primary")}
+                className={cn("flex min-h-7 w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:bg-muted max-md:min-h-11", active === index && "bg-muted", value === option.value && "font-medium text-primary")}
                 onPointerMove={() => setActive(index)}
                 onClick={() => choose(option)}
               >
                 <span className="min-w-0">
                   <span className="block truncate">{option.label}</span>
-                  {option.detail && <span className="block truncate text-xs font-normal text-muted-foreground">{option.detail}</span>}
+                  {option.detail && <span className="block truncate text-[10.5px] font-normal text-muted-foreground">{option.detail}</span>}
                 </span>
-                {value === option.value && <Check size={15} className="shrink-0" />}
+                {value === option.value && <Check size={13} className="shrink-0" />}
               </button>
             ))}
           </div>
-          <div role="status" className="shrink-0 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+          <div role="status" className="shrink-0 border-t border-border px-2 py-1.5 text-[11px] text-muted-foreground">
             {loading ? (
               <span className="flex items-center gap-2"><LoaderCircle size={13} className="animate-spin" /> Finding {plural}…</span>
             ) : error ? (

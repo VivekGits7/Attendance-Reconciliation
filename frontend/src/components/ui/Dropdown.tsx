@@ -80,7 +80,7 @@ export function Dropdown({
           aria-label={ariaLabel}
           aria-activedescendant={`${id}-option-${active}`}
           tabIndex={-1}
-          className="fixed z-[70] overflow-y-auto rounded-lg border border-border bg-surface p-1.5 text-foreground shadow-xl outline-none"
+          className="fixed z-[70] overflow-y-auto rounded-md border border-border bg-surface p-1 text-foreground shadow-lg outline-none"
           style={{
             left: position.left,
             top: position.top,
@@ -116,12 +116,12 @@ export function Dropdown({
               key={option.value || "__empty"}
               role="option"
               aria-selected={value === option.value}
-              className={cn("flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-sm hover:bg-muted", active === index && "bg-muted", value === option.value && "font-medium text-primary")}
+              className={cn("flex min-h-7 cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs hover:bg-muted max-md:min-h-11", active === index && "bg-muted", value === option.value && "font-medium text-primary")}
               onPointerMove={() => setActive(index)}
               onClick={() => choose(option)}
             >
               <span className="whitespace-nowrap">{option.label}</span>
-              {value === option.value && <Check size={15} className="shrink-0" />}
+              {value === option.value && <Check size={13} className="shrink-0" />}
             </div>
           ))}
         </div>,

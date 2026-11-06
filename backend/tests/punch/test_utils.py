@@ -70,7 +70,6 @@ class TestParsePunches:
             ([1, "x", 1, "someday", None, None], "AttDate", "Use a date"),
             ([1, "x", 1, MONDAY, "soon", None], "FirstPunch", "Use a time"),
             ([1, "x", 1, MONDAY, None, "later"], "EndPunch", "Use a time"),
-            ([1, "x", 1, MONDAY, None, None], "FirstPunch", "At least one punch"),
             (
                 [1, "x", 1, MONDAY, at(MONDAY, "18:00:00"), at(MONDAY, "09:00:00")],
                 "EndPunch",
@@ -88,7 +87,6 @@ class TestParsePunches:
             "bad_date",
             "bad_first",
             "bad_last",
-            "no_punch",
             "end_before_first",
             "date_mismatch",
         ],
@@ -122,6 +120,38 @@ class TestParsePunches:
         assert parsed.records[0].employee_code == "7"
         assert parsed.records[0].first_punch == at(MONDAY, "09:15:00")
         assert parsed.records[0].last_punch == at(MONDAY, "18:00:00")
+
+    def test_a_file_with_only_code_and_date_is_accepted(self) -> None:
+        parsed = parse_punches(
+            [("Employee Code", "Date"), ("7", "2026-09-07"), ("7", "2026-09-07")], 100, 50
+        )
+
+        assert parsed.error_count == 0
+        assert len(parsed.records) == 1
+        record = parsed.records[0]
+        assert (record.first_punch, record.last_punch) == (None, None)
+        assert record.has_times is False
+        assert record.single_punch is False
+
+    def test_blank_times_in_a_full_file_still_count_as_a_swipe(self) -> None:
+        parsed = parse([punch_row(1, MONDAY, None, None)])
+
+        assert parsed.error_count == 0
+        assert parsed.records[0].attendance_date == MONDAY
+
+    def test_date_only_row_merges_with_a_row_that_has_times(self) -> None:
+        parsed = parse(
+            [punch_row(1, MONDAY, None, None), punch_row(1, MONDAY, "09:00:00", "18:00:00")]
+        )
+
+        assert parsed.records[0].first_punch == at(MONDAY, "09:00:00")
+        assert parsed.records[0].last_punch == at(MONDAY, "18:00:00")
+
+    def test_card_name_is_kept_on_the_record_and_capped(self) -> None:
+        parsed = parse([punch_row(1, MONDAY, name="N" * 300), punch_row(2, MONDAY, name="")])
+
+        assert parsed.records[0].card_name == "N" * 200
+        assert parsed.records[1].card_name is None
 
     def test_no_alias_belongs_to_two_columns(self) -> None:
         owners: dict[str, str] = {}
@@ -162,3 +192,20 @@ class TestPlanImport:
         assert conflict.employee_code == "3"
         assert conflict.saved_last == last
         assert conflict.incoming_last is None
+
+    def test_date_only_row_never_overwrites_saved_times(self) -> None:
+        first = at(MONDAY, "09:00:00")
+        last = at(MONDAY, "18:00:00")
+
+        plan = plan_import({("1", MONDAY): (first, last)}, [PunchRecord("1", MONDAY, None, None)])
+
+        assert plan.to_update == []
+        assert plan.conflicts == []
+        assert plan.skipped == 1
+
+    def test_times_can_fill_in_a_saved_date_only_row(self) -> None:
+        first = at(MONDAY, "09:00:00")
+
+        plan = plan_import({("1", MONDAY): (None, None)}, [PunchRecord("1", MONDAY, first, None)])
+
+        assert [record.employee_code for record in plan.to_update] == ["1"]

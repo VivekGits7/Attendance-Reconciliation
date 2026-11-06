@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useResource } from "@/hooks/useResource";
 import { defaults, FilterPanel, PINNED_LABEL } from "@/components/ui/filters";
-import { Card, ErrorNotice, Loading } from "@/components/ui/primitives";
+import { ErrorNotice, Loading } from "@/components/ui/primitives";
 import { DataTable, Pagination, type Column } from "@/components/ui/data";
 import { queryFor } from "@/utils/api";
+import { contract } from "@/types/contract";
 import type {
   FilterValues,
   GetPath,
@@ -66,7 +67,6 @@ interface PageResult<T> {
 export function ResourceList<P extends GetPath, T extends object>({
   path,
   namespace,
-  title,
   loader,
   select,
   columns,
@@ -77,7 +77,6 @@ export function ResourceList<P extends GetPath, T extends object>({
 }: {
   path: P;
   namespace: string;
-  title: string;
   loader: (query: Query<P>, signal: AbortSignal) => Promise<GetResponse<P>>;
   select: (response: GetResponse<P>) => PageResult<T>;
   columns: Column<T>[];
@@ -92,43 +91,62 @@ export function ResourceList<P extends GetPath, T extends object>({
     JSON.stringify(query) + revision,
   );
   const result = resource.data ? select(resource.data) : undefined;
+  // A column whose key is one of the API's sort_by options gets a sortable header.
+  const sortOptions: readonly string[] =
+    contract[`GET ${path}`]?.filters?.find((field) => field.name === "sort_by")
+      ?.options ?? [];
+  const sortable = columns.map((column) => ({
+    ...column,
+    sortKey:
+      column.sortKey ??
+      (sortOptions.includes(column.key) ? column.key : undefined),
+  }));
   return (
-    <>
+    <div className="resource-list">
       <FilterPanel path={path} value={query} onChange={setQuery} />
-      <Card
-        title={title}
-        subtitle={result?.meta}
-        dense
-        className="resource-list-card rounded-none border-0 p-0 shadow-none sm:p-0"
-      >
-        {resource.loading ? (
-          <Loading />
-        ) : resource.error ? (
-          <ErrorNotice error={resource.error} retry={resource.refresh} />
-        ) : (
-          result && (
-            <>
-              <DataTable
-                rows={result.rows}
-                columns={columns}
-                rowKey={rowKey}
-                actions={
-                  actions ? (row) => actions(row, resource.refresh) : undefined
-                }
-              />
-              <Pagination
-                total={result.total}
-                limit={result.limit}
-                offset={result.offset}
-                count={result.rows.length}
-                onChange={(offset) =>
-                  setQuery({ ...query, offset: String(offset) })
-                }
-              />
-            </>
-          )
-        )}
-      </Card>
-    </>
+      {result?.meta && <p className="resource-meta">{result.meta}</p>}
+      {resource.loading ? (
+        <Loading rows={Number(query.limit) || 10} />
+      ) : resource.error ? (
+        <ErrorNotice error={resource.error} retry={resource.refresh} />
+      ) : (
+        result && (
+          <div>
+            <DataTable
+              rows={result.rows}
+              columns={sortable}
+              rowKey={rowKey}
+              sort={
+                sortOptions.length
+                  ? {
+                      by: query.sort_by,
+                      order: query.sort_order,
+                      onChange: (by, order) =>
+                        setQuery({
+                          ...query,
+                          sort_by: by,
+                          sort_order: order,
+                          offset: "0",
+                        }),
+                    }
+                  : undefined
+              }
+              actions={
+                actions ? (row) => actions(row, resource.refresh) : undefined
+              }
+            />
+            <Pagination
+              total={result.total}
+              limit={result.limit}
+              offset={result.offset}
+              count={result.rows.length}
+              onChange={(offset) =>
+                setQuery({ ...query, offset: String(offset) })
+              }
+            />
+          </div>
+        )
+      )}
+    </div>
   );
 }

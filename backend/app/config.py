@@ -9,7 +9,9 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = Field(default="Attendance API", description="Application display name")
+    APP_NAME: str = Field(
+        default="Attendance Reconciliation API", description="Application display name"
+    )
     ENVIRONMENT: str = Field(default="development", description="Runtime environment")
     HOST: str = Field(default="0.0.0.0", description="Server bind host")
     PORT: int = Field(default=8000, description="Server bind port")
@@ -40,6 +42,9 @@ class Settings(BaseSettings):
         default="Asia/Kolkata", description="Timezone used for the default reporting week"
     )
     MAX_REPORT_DAYS: int = Field(default=366, ge=1, description="Longest report period in days")
+    LOW_COMPLIANCE_PERCENT: float = Field(
+        default=80, ge=0, le=100, description="Monthly compliance below this is an exception"
+    )
     PDF_RENDER_TIMEOUT_SECONDS: int = Field(
         default=60, ge=5, le=300, description="Longest time allowed to print one PDF report"
     )

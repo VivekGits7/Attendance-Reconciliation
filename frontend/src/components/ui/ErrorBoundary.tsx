@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { RefreshCw, TriangleAlert } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export class ErrorBoundary extends Component<
@@ -19,10 +19,6 @@ export class ErrorBoundary extends Component<
     return (
       <main className="crash-page">
         <section role="alert" className="crash-card">
-          <span className="crash-icon">
-            <TriangleAlert size={22} />
-          </span>
-          <span className="eyebrow">SOMETHING WENT WRONG</span>
           <h1>The workspace couldn’t load</h1>
           <p>
             Reload the page to try again. Your saved attendance data is safe.

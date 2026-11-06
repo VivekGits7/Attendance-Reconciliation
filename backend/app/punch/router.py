@@ -63,12 +63,14 @@ async def preview_punch_file(
     Parse an access card file and check it against saved punches and the roster. Nothing is saved.
 
     - **file**: access card file, required, xlsx or csv, sent as multipart form data
-    - columns are EmployeeCode, AttDate, FirstPunch, EndPunch, and EmployeeName is optional
+    - columns are EmployeeCode and AttDate, while EmployeeName, FirstPunch and EndPunch are optional
+    - a row with only a code and a date counts as present, and never clears times already saved
     - common alternative header names and small spelling slips are accepted
     - csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00
     - needs at least one saved roster version
     - previously imported files can be approved again when punches are missing
     - changed saved times are listed in conflicts as before and after values for approval
+    - unmatched lists codes not on the roster, roster_without_swipes lists the reverse
     - files above the import size limit are rejected with 413
     """
     try:

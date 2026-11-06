@@ -24,13 +24,13 @@ export function TabView({
     >
       <Tabs.List
         aria-label="Workspace sections"
-        className="mb-6 flex max-w-full gap-1 overflow-x-auto border-b border-border"
+        className="mb-3 flex max-w-full gap-1 overflow-x-auto border-b border-border"
       >
         {tabs.map((tab) => (
           <Tabs.Trigger
             key={tab.value}
             value={tab.value}
-            className="min-h-11 shrink-0 border-b-2 border-transparent px-4 text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary data-[state=active]:border-primary data-[state=active]:text-primary"
+            className="min-h-9 shrink-0 border-b-2 border-transparent px-3 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:bg-muted data-[state=active]:border-primary data-[state=active]:text-primary max-md:min-h-11"
           >
             {tab.label}
           </Tabs.Trigger>
@@ -40,7 +40,7 @@ export function TabView({
         <Tabs.Content
           key={tab.value}
           value={tab.value}
-          className="space-y-6 focus-visible:outline-2 focus-visible:outline-primary"
+          className="focus-visible:outline-2 focus-visible:outline-primary"
         >
           {tab.content}
         </Tabs.Content>

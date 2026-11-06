@@ -12,10 +12,19 @@ function Notifications() {
   const { resolvedTheme } = useTheme();
   return (
     <Toaster
-      richColors
-      closeButton
-      position="top-right"
+      position="bottom-center"
       theme={resolvedTheme === "dark" ? "dark" : "light"}
+      toastOptions={{
+        unstyled: true,
+        classNames: {
+          toast:
+            "flex w-full max-w-[380px] items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground shadow-lg",
+          icon: "flex shrink-0 [&_svg]:size-4",
+          success: "[&_[data-icon]]:text-[var(--green)]",
+          error: "[&_[data-icon]]:text-[var(--red)]",
+          info: "[&_[data-icon]]:text-[var(--primary)]",
+        },
+      }}
     />
   );
 }

@@ -30,6 +30,12 @@ class RosterColumn(str, Enum):
     WEDNESDAY = "Wednesday"
     THURSDAY = "Thursday"
     FRIDAY = "Friday"
+    LEADER = "Leader"
+    DEPARTMENT = "Department"
+    CATEGORY = "Category"
+    BUSINESS_UNIT = "BU"
+    LEVEL = "Level"
+    REMARKS = "Remarks"
 
 
 class RosterField(str, Enum):
@@ -38,6 +44,12 @@ class RosterField(str, Enum):
     BASE_LOCATION = "base_location"
     OFFICE_LOCATION = "office_location"
     OFFICE_DAYS = "office_days"
+    LEADER = "leader"
+    DEPARTMENT = "department"
+    CATEGORY = "category"
+    BUSINESS_UNIT = "business_unit"
+    LEVEL = "level"
+    REMARKS = "remarks"
 
 
 DAY_COLUMNS = (
@@ -117,6 +129,12 @@ ROSTER_COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
         "Seat Location",
         "Attendance Location",
     ),
+    RosterColumn.LEADER.value: ("Leader Name", "Business Leader"),
+    RosterColumn.DEPARTMENT.value: ("Dept", "Dept Name", "Department Name"),
+    RosterColumn.CATEGORY.value: ("Employee Category", "Resource Category"),
+    RosterColumn.BUSINESS_UNIT.value: ("Business Unit", "BU Name", "Business Unit Name"),
+    RosterColumn.LEVEL.value: ("Employee Level", "Grade", "Band"),
+    RosterColumn.REMARKS.value: ("Remark", "Comments", "Notes"),
     **{
         day.value: (
             *DAY_SHORT_NAMES[day],

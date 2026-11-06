@@ -65,6 +65,36 @@ class TestPreview:
         assert data["unmatched"] == [
             {"employee_code": "70002", "card_name": "Security Staff", "days": 3}
         ]
+        assert data["roster_without_swipes"] == [
+            {"employee_code": "10003", "employee_name": "Employee Three"}
+        ]
+
+    async def test_date_only_import_counts_as_present_and_keeps_saved_times(
+        self, client: httpx.AsyncClient, auth_headers: dict, db_conn: asyncpg.Connection
+    ) -> None:
+        await seed_week(client, auth_headers)
+        rows = [punch_row(10001, MONDAY, None, None), punch_row(10003, MONDAY, None, None)]
+        files = sheet(punch_file(rows), "dates.xlsx")
+
+        checked = (await preview(client, auth_headers, files)).json()["data"]
+        saved = await import_punches(client, auth_headers, rows, "dates.xlsx")
+
+        assert checked["to_add"] == 1
+        assert checked["to_update"] == 0
+        assert checked["to_skip"] == 1
+        assert checked["single_punch_days"] == 0
+        assert saved.status_code == 201
+        kept = await db_conn.fetchval(
+            "SELECT first_punch FROM punches WHERE employee_code = '10001' "
+            "AND attendance_date = $1",
+            MONDAY,
+        )
+        assert kept is not None
+        assert await db_conn.fetchval(
+            "SELECT first_punch IS NULL FROM punches WHERE employee_code = '10003' "
+            "AND attendance_date = $1",
+            MONDAY,
+        )
 
     async def test_codes_before_the_first_roster_are_unmatched(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -119,18 +149,16 @@ class TestPreview:
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         await save_roster(client, auth_headers)
-        rows = [punch_row(1, MONDAY), [2, "x", 1, MONDAY, None, None]]
+        rows = [punch_row(1, MONDAY), [2, "x", 1, MONDAY, "soon", None]]
         files = sheet(punch_file(rows))
 
         data = (await preview(client, auth_headers, files)).json()["data"]
 
         assert data["can_import"] is False
         assert data["error_count"] == 1
-        assert data["errors"][0] == {
-            "row": 3,
-            "column": "FirstPunch",
-            "message": "At least one punch is required",
-        }
+        assert data["errors"][0]["row"] == 3
+        assert data["errors"][0]["column"] == "FirstPunch"
+        assert data["errors"][0]["sheet"] is None
 
     async def test_csv_file_is_accepted(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -361,7 +389,7 @@ class TestImport:
         before = await db_conn.fetch("SELECT * FROM punches ORDER BY punch_id")
         rows = [
             punch_row(10001, MONDAY, "07:00:00", "18:00:00"),
-            punch_row(10003, TUESDAY, None, None),
+            [10003, "x", 1, TUESDAY, "soon", None],
         ]
 
         response = await import_punches(client, auth_headers, rows=rows, file_name="invalid.xlsx")
@@ -376,7 +404,7 @@ class TestImport:
         await save_roster(client, auth_headers)
 
         response = await import_punches(
-            client, auth_headers, rows=[[1, "x", 1, MONDAY, None, None]]
+            client, auth_headers, rows=[[1, "x", 1, MONDAY, "soon", None]]
         )
 
         assert response.status_code == 400
@@ -468,6 +496,7 @@ class TestLists:
         assert response.json()["data"] == [
             {
                 "employee_code": "70002",
+                "card_name": "Security Staff",
                 "days": 3,
                 "first_date": "2026-09-07",
                 "last_date": "2026-09-13",

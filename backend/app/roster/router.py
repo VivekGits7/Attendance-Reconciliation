@@ -39,7 +39,7 @@ router = APIRouter(prefix="/api/roster", tags=["Roster"])
 FILE_ERROR_RESPONSES = {
     400: {
         "model": BadRequestResponse,
-        "description": "File is empty, not xlsx or csv, unreadable, or has invalid rows",
+        "description": "File is empty, not xlsx or csv, unreadable, or has no usable rows",
     },
     413: {"model": PayloadTooLargeResponse, "description": "File is larger than the import limit"},
 }
@@ -68,9 +68,11 @@ async def preview_roster_file(
     - **file**: roster file, required, xlsx or csv, sent as multipart form data
     - **effective_from**: first day the roster applies, required, a date like 2026-09-01
     - columns are Emp Code, Name, Manager Name, Base Location, Office Location, Monday to Friday
+    - Manager Name, Leader, Department, Category, BU, Level and Remarks are optional
+    - every sheet of a workbook is read and merged into one roster
     - common alternative header names and small spelling slips are accepted
     - weekday cells accept Yes, Y, 1, True, Present, No, N, 0, False or blank
-    - Manager Name is optional
+    - errors list rows left out, warnings list kept rows worth checking, neither blocks a save
     - files above the import size limit are rejected with 413
     """
     try:
@@ -112,7 +114,8 @@ async def create_roster_version(
     - **file**: roster file, required, xlsx or csv, sent as multipart form data
     - **effective_from**: first day the roster applies, required, a date like 2026-09-01
     - returns 201 for a new version, or 200 with duplicate true for the same file and date
-    - rejects files that still have errors in the preview
+    - saves the usable rows and keeps the preview errors and warnings with the version
+    - rejects a file with no usable rows
     - files above the import size limit are rejected with 413
     """
     try:

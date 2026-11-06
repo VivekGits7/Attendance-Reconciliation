@@ -1,128 +1,118 @@
 import { useState } from "react";
-import {
-  Clock3,
-  FileSpreadsheet,
-  CalendarDays,
-  CheckCircle2,
-  Download,
-  Bookmark,
-  History,
-} from "lucide-react";
 import { activityApi } from "@/components/activity/Activityapi";
 import { FilterPanel } from "@/components/ui/filters";
 import { useFilters } from "@/components/ui/resourceList";
 import { useResource } from "@/hooks/useResource";
-import { ErrorNotice, Loading } from "@/components/ui/primitives";
-import { RecordDetails, Pagination } from "@/components/ui/data";
+import { Empty, ErrorNotice, Loading } from "@/components/ui/primitives";
+import { RecordDetails, Pagination, SortButton } from "@/components/ui/data";
 import { Modal } from "@/components/ui/dialog";
 import { queryFor } from "@/utils/api";
 import { label } from "@/utils/format";
 import type { Schema } from "@/types/contracts";
 
 const activityLabels: Record<string, string> = {
-  roster_version_created: "Employee roster updated",
-  roster_duplicate_skipped: "Existing roster retained",
-  punch_file_duplicate_skipped: "Existing card import retained",
-  punch_import_completed: "Access-card records imported",
-  punch_import_blocked: "Import conflicts detected",
-  holiday_created: "Office holiday added",
-  holiday_deleted: "Office holiday removed",
-  report_saved: "Attendance report saved",
-  review_updated: "Employee attendance reviewed",
-  report_exported: "Attendance report exported",
+  roster_version_created: "Roster uploaded",
+  roster_duplicate_skipped: "Same roster uploaded again",
+  punch_file_duplicate_skipped: "Same swipe file uploaded again",
+  punch_import_completed: "Swipes uploaded",
+  punch_import_blocked: "Swipe upload blocked",
+  holiday_created: "Holiday added",
+  holiday_deleted: "Holiday removed",
+  report_saved: "Report saved",
+  review_updated: "Employee reviewed",
+  report_exported: "Report exported",
+  remark_keyword_created: "Remark keyword added",
+  remark_keyword_updated: "Remark keyword updated",
+  remark_keyword_deleted: "Remark keyword removed",
+  remark_override_saved: "Remark decision saved",
+  manager_packs_exported: "Manager packs downloaded",
+  actions_imported: "Manager actions recorded",
 };
+
 export default function Activity({ revision = 0 }: { revision?: number }) {
-  const [filters, setFilters] = useFilters("/api/activity", "activity", {
-    limit: "5",
-  });
+  const [filters, setFilters] = useFilters("/api/activity", "activity");
   const [selected, setSelected] = useState<Schema<"ActivityItem"> | null>(null);
   const resource = useResource(
     (signal) => activityApi.list(queryFor("/api/activity", filters), signal),
     JSON.stringify(filters) + revision,
   );
   const result = resource.data;
+  const sort = {
+    by: filters.sort_by,
+    order: filters.sort_order,
+    onChange: (by: string, order: string) =>
+      setFilters({ ...filters, sort_by: by, sort_order: order, offset: "0" }),
+  };
   return (
-    <section id="activity" className="activity-section">
-      <div className="section-heading">
-        <div className="heading-inline">
-          <h2 className="flex items-center gap-2">
-            <History size={18} className="text-primary" /> Workspace activity
-          </h2>
-          <p>A clear trail of the changes and decisions made here.</p>
-        </div>
-        <span className="small-label">Most recent first</span>
+    <section id="activity" className="panel">
+      <div className="panel-heading">
+        <h2>Activity</h2>
       </div>
-      <div className="panel activity-panel">
+      <div className="panel-body resource-list">
         <FilterPanel
           path="/api/activity"
           value={filters}
           onChange={setFilters}
         />
         {resource.loading ? (
-          <Loading />
+          <Loading rows={Number(filters.limit) || 10} />
         ) : resource.error ? (
           <ErrorNotice error={resource.error} retry={resource.refresh} />
         ) : (
           result && (
             <>
               {result.data.length ? (
-                <ol className="activity-timeline">
-                  {result.data.map((event) => {
-                    const Icon = event.action.includes("holiday")
-                      ? CalendarDays
-                      : event.action.includes("export")
-                        ? Download
-                        : event.action.includes("review")
-                          ? CheckCircle2
-                          : event.action.includes("report")
-                            ? Bookmark
-                            : FileSpreadsheet;
-                    return (
+                <div className="activity-table">
+                  <div className="activity-row activity-head">
+                    <SortButton title="When" sortKey="created_at" sort={sort} />
+                    <SortButton
+                      title="What happened"
+                      sortKey="action"
+                      sort={sort}
+                    />
+                    <span>Details</span>
+                    <span>By</span>
+                  </div>
+                  <ol className="activity-list">
+                    {result.data.map((event) => (
                       <li key={event.audit_event_id}>
-                        <span className="activity-icon">
-                          <Icon size={17} />
-                        </span>
                         <button
-                          className="activity-event"
+                          type="button"
+                          className="activity-row"
                           onClick={() => setSelected(event)}
                         >
+                          <time dateTime={event.created_at}>
+                            {new Date(event.created_at).toLocaleString(
+                              "en-IN",
+                              {
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              },
+                            )}
+                          </time>
                           <strong>
                             {activityLabels[event.action] ??
                               label(event.action)}
                           </strong>
-                          <span>
+                          <span className="activity-detail">
                             {event.details.file_name ||
                               event.details.label ||
                               event.details.description ||
+                              event.details.keyword ||
+                              event.details.remark ||
                               event.details.note ||
-                              event.employee_code ||
-                              "Workspace updated"}
-                            {event.actor && ` · ${event.actor}`}
+                              event.employee_code}
                           </span>
+                          <span className="activity-actor">{event.actor}</span>
                         </button>
-                        <time dateTime={event.created_at}>
-                          {new Date(event.created_at).toLocaleString("en-IN", {
-                            day: "numeric",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </time>
                       </li>
-                    );
-                  })}
-                </ol>
-              ) : (
-                <div className="activity-empty">
-                  <Clock3 size={23} />
-                  <div>
-                    <h3>Your workspace history starts here</h3>
-                    <p>
-                      Imports, saved reports, holiday changes, and HR reviews
-                      will appear here.
-                    </p>
-                  </div>
+                    ))}
+                  </ol>
                 </div>
+              ) : (
+                <Empty message="No activity yet. Uploads, saved reports, remark decisions and holiday changes appear here." />
               )}
               <Pagination
                 total={result.total}
@@ -147,9 +137,18 @@ export default function Activity({ revision = 0 }: { revision?: number }) {
             ? (activityLabels[selected.action] ?? label(selected.action))
             : "Activity details"
         }
-        description="Details recorded when this change was made."
+        description="What was recorded when this happened."
       >
-        {selected && <RecordDetails value={selected} />}
+        {selected && (
+          <RecordDetails
+            value={{
+              when: selected.created_at,
+              by: selected.actor,
+              employee_code: selected.employee_code,
+              ...selected.details,
+            }}
+          />
+        )}
       </Modal>
     </section>
   );

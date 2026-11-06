@@ -1,46 +1,34 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  LoaderCircle,
-  Upload,
-  CheckCircle2,
-  Users,
-  Fingerprint,
-} from "lucide-react";
+import { LoaderCircle, CheckCircle2 } from "lucide-react";
 import { rosterApi } from "@/components/roster/Rosterapi";
 import { punchApi } from "@/components/punches/Punchesapi";
 import { Modal } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge, ErrorNotice, Field } from "@/components/ui/primitives";
+import { ErrorNotice, Field } from "@/components/ui/primitives";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { FileDrop } from "@/components/records/FileDrop";
 import { reportApi } from "@/components/reports/Reportsapi";
-import {
-  IMPORT_SOURCES,
-  type ImportKind,
-} from "@/components/records/importSources";
 import { ImportPreview } from "@/components/records/ImportPreview";
 import { errorMessage } from "@/redux/axios";
 import { showToast } from "@/utils/toast";
 import type { Schema } from "@/types/contracts";
+
+export type ImportKind = "roster" | "punches";
 
 type Preview =
   | { kind: "roster"; data: Schema<"RosterPreviewData"> }
   | { kind: "punches"; data: Schema<"PunchPreviewData"> };
 export function ImportDialog({
   kind,
-  initialFile,
-  initialEffective = "",
   close,
   onImported,
 }: {
   kind: ImportKind;
-  initialFile?: File;
-  initialEffective?: string;
   close: () => void;
   onImported: () => void;
 }) {
-  const [file, setFile] = useState<File | undefined>(initialFile);
-  const [effective, setEffective] = useState(initialEffective);
+  const [file, setFile] = useState<File>();
+  const [effective, setEffective] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
@@ -106,136 +94,104 @@ export function ImportDialog({
       setSaving(false);
     }
   };
+  const saveLabel =
+    kind === "roster" ? "Approve and save roster" : "Approve and save swipes";
   const action = !file
-    ? { label: "Choose a file to continue", disabled: true }
+    ? { hint: "Choose a file to continue", label: saveLabel, disabled: true }
     : kind === "roster" && !effective
-      ? { label: "Pick the effective date to continue", disabled: true }
+      ? {
+          hint: "Pick the effective date to continue",
+          label: saveLabel,
+          disabled: true,
+        }
       : checking
-        ? { label: "Checking your file…", disabled: true }
+        ? { hint: "Checking your file…", label: saveLabel, disabled: true }
         : !preview
-          ? { label: "Check the file again", disabled: false, run: runPreview }
+          ? {
+              hint: "",
+              label: "Check the file again",
+              disabled: false,
+              run: runPreview,
+            }
           : unchanged
-            ? { label: "Close, nothing to import", disabled: false, run: close }
+            ? {
+                hint: "Already up to date. This file matches the saved records.",
+                label: "Close",
+                disabled: false,
+                run: close,
+              }
             : !approvable
-              ? { label: "Fix the errors to continue", disabled: true }
+              ? {
+                  hint: "Fix the errors to continue",
+                  label: saveLabel,
+                  disabled: true,
+                }
               : {
-                  label:
-                    kind === "roster"
-                      ? "Approve & save roster"
-                      : "Approve & import records",
+                  hint: "Ready for your approval",
+                  label: saveLabel,
                   disabled: false,
                   run: approve,
                 };
   return (
     <Modal
       open
+      size={preview ? "lg" : "md"}
       onOpenChange={(open) => {
         if (!open && !busy) close();
       }}
-      title={
-        kind === "roster"
-          ? "Update employee roster"
-          : "Import access-card records"
-      }
-      description="Check the preview, then approve the import. Nothing changes until you approve."
+      title={kind === "roster" ? "Upload roster" : "Upload swipes"}
+      description="Check the preview, then approve. Nothing changes until you approve."
     >
-      <div className="mx-auto max-w-2xl space-y-5">
-        <div className="space-y-5">
-          <FileDrop
-            compact
-            title={IMPORT_SOURCES[kind].title}
-            description={IMPORT_SOURCES[kind].description}
-            onDownloadTemplate={() => reportApi.template(kind)}
-            icon={
-              kind === "roster" ? (
-                <Users size={20} />
-              ) : (
-                <Fingerprint size={20} />
-              )
-            }
-            file={file}
-            disabled={saving}
-            onFile={(picked) => {
-              setFile(picked);
-              setPreview(undefined);
-              setError("");
-            }}
-          />
-          {kind === "roster" && (
-            <Field
-              label="Effective from"
-              hint="The first date this roster should apply to attendance reports."
-            >
-              <DatePicker
-                ariaLabel="Effective date"
-                required
-                disabled={saving}
-                value={effective}
-                onChange={(value) => {
-                  setEffective(value);
-                  setPreview(undefined);
-                }}
-              />
-            </Field>
-          )}
-        </div>
-        {error && <ErrorNotice error={error} />}
-        {preview && (
-          <div className="space-y-4 border-t border-border pt-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                tone={
-                  unchanged ||
-                  (preview.kind === "roster"
-                    ? preview.data.can_save
-                    : preview.data.can_import)
-                    ? "good"
-                    : "warning"
-                }
-              >
-                {unchanged
-                  ? "Already up to date"
-                  : (
-                        preview.kind === "roster"
-                          ? preview.data.can_save
-                          : preview.data.can_import
-                      )
-                    ? "Ready for your approval"
-                    : "Check the issues below"}
-              </Badge>
-            </div>
-            {unchanged && (
-              <p className="text-sm text-muted-foreground">
-                This file already matches the saved records. No changes are
-                needed.
-              </p>
+      <div className="import-dialog">
+        <div className="import-scroll">
+          <div className="import-source">
+            {kind === "roster" && (
+              <Field label="Effective from">
+                <DatePicker
+                  ariaLabel="Effective date"
+                  placeholder="First day it applies"
+                  required
+                  disabled={saving}
+                  value={effective}
+                  onChange={(value) => {
+                    setEffective(value);
+                    setPreview(undefined);
+                  }}
+                />
+              </Field>
             )}
-            {preview.kind === "roster" ? (
+            <FileDrop
+              onDownloadTemplate={() => reportApi.template(kind)}
+              file={file}
+              disabled={saving}
+              onFile={(picked) => {
+                setFile(picked);
+                setPreview(undefined);
+                setError("");
+              }}
+            />
+          </div>
+          {error && <ErrorNotice error={error} />}
+          {preview &&
+            (preview.kind === "roster" ? (
               <ImportPreview kind="roster" data={preview.data} />
             ) : (
               <ImportPreview kind="punches" data={preview.data} />
-            )}
-          </div>
-        )}
-        {checking && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoaderCircle size={15} className="animate-spin" /> Checking your
-            file…
+            ))}
+        </div>
+        <div className="dialog-actions">
+          <p aria-live="polite">
+            {checking && <LoaderCircle size={13} className="animate-spin" />}
+            {action.hint}
           </p>
-        )}
-        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
           <Button
             busy={saving}
             disabled={action.disabled || saving}
             onClick={() => void action.run?.()}
           >
-            {action.run === approve && <CheckCircle2 size={16} />}
+            {action.run === approve && <CheckCircle2 size={14} />}
             {action.label}
           </Button>
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Upload size={13} /> Your source records change only after you
-            approve.
-          </span>
         </div>
       </div>
     </Modal>

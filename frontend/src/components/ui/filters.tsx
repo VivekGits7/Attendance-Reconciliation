@@ -14,16 +14,24 @@ import type { FilterValues, GetPath } from "@/types/contracts";
 
 export { ManagerInput } from "@/components/ui/ManagerInput";
 
+// Lists open and reset to 10 rows, whatever the API defaults to. The Non-compliance
+// table sets its own 25 through EMPLOYEE_DEFAULTS.
+export const PAGE_SIZE = "10";
+
 export function defaults(
   path: GetPath,
   initial: FilterValues = {},
 ): FilterValues {
+  const fields = contract[`GET ${path}`]?.filters ?? [];
   return {
     ...Object.fromEntries(
-      (contract[`GET ${path}`]?.filters ?? [])
+      fields
         .filter((field) => field.default !== undefined)
         .map((field) => [field.name, String(field.default)]),
     ),
+    ...(fields.some((field) => field.name === "limit")
+      ? { limit: PAGE_SIZE }
+      : {}),
     ...initial,
   };
 }
@@ -35,10 +43,13 @@ export function FilterPanel({
   path,
   value,
   onChange,
+  hidden = [],
 }: {
   path: GetPath;
   value: FilterValues;
   onChange: (value: FilterValues) => void;
+  /** Params the page sets itself, so they get no field. */
+  hidden?: string[];
 }) {
   const {
     draft,
@@ -48,7 +59,9 @@ export function FilterPanel({
   } = useAutoFilters(value, onChange, (next) => {
     queryFor(path, next);
   });
-  const fields = contract[`GET ${path}`]?.filters ?? [];
+  const fields = (contract[`GET ${path}`]?.filters ?? []).filter(
+    (field) => !hidden.includes(field.name),
+  );
   const inputFor = (name: string) => {
     const field = fields.find((item) => item.name === name)!;
     if (name === "manager_name")
@@ -96,7 +109,7 @@ export function FilterPanel({
         maxLength={field.maxLength}
         placeholder={
           name === "search"
-            ? "Type to search…"
+            ? "Search…"
             : field.format === "uuid"
               ? "Record UUID"
               : "All"
@@ -153,6 +166,8 @@ export function FilterPanel({
             for (const field of fields)
               if (field.default !== undefined)
                 next[field.name] = String(field.default);
+            if (fields.some((field) => field.name === "limit"))
+              next.limit = PAGE_SIZE;
             update(next);
           }}
         >

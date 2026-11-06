@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import asyncpg
@@ -58,6 +59,13 @@ class TestPreview:
             "base_location": "Kolkata",
             "office_location": "Kolkata Office",
             "office_days": ["monday", "wednesday"],
+            "leader": None,
+            "department": None,
+            "category": None,
+            "business_unit": None,
+            "level": None,
+            "remarks": None,
+            "source_sheet": "Sheet",
         }
 
     async def test_preview_compares_with_the_roster_effective_on_that_date(
@@ -106,12 +114,28 @@ class TestPreview:
 
         data = (await preview(client, auth_headers, files)).json()["data"]
 
-        assert data["can_save"] is False
+        assert data["can_save"] is True
+        assert data["employee_count"] == 2
         assert data["error_count"] == 1
         assert data["errors"] == [
-            {"row": 4, "column": "Monday", "message": "Use Yes or No, or leave the cell blank"}
+            {
+                "row": 4,
+                "column": "Monday",
+                "message": "Use Yes or No, or leave the cell blank",
+                "sheet": "Sheet",
+            }
         ]
+        assert data["warning_count"] == 1
         assert data["warnings"][0]["column"] == "Manager Name"
+
+    async def test_preview_cannot_save_a_file_with_no_usable_rows(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        rows = [[3, "C", "M", "K", "O", "Sometimes", None, None, None, None]]
+
+        data = (await preview(client, auth_headers, sheet(roster_file(rows)))).json()["data"]
+
+        assert data["can_save"] is False
 
     async def test_csv_roster_is_accepted(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -239,15 +263,86 @@ class TestSaveVersion:
 
         assert response.status_code == 201
 
-    async def test_file_with_errors_is_rejected(
+    async def test_issues_do_not_block_and_are_saved_with_the_version(
+        self,
+        client: httpx.AsyncClient,
+        auth_headers: dict,
+        db_conn: asyncpg.Connection,
+    ) -> None:
+        response = await save_roster(
+            client,
+            auth_headers,
+            rows=[
+                roster_row(1, "A", days=("monday",)),
+                roster_row(1, "A", days=("friday",)),
+                roster_row(2, "B", None, ()),
+            ],
+        )
+
+        assert response.status_code == 201
+        assert response.json()["data"]["employee_count"] == 2
+        issues = json.loads(await db_conn.fetchval("SELECT upload_issues FROM roster_versions"))
+        assert [(issue["row"], issue["sheet"]) for issue in issues] == [
+            (3, "Sheet"),
+            (4, "Sheet"),
+            (4, "Sheet"),
+        ]
+
+    async def test_new_columns_are_stored_and_returned(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        files = sheet(
+            xlsx_bytes(
+                [
+                    [*ROSTER_HEADERS, "Department", "BU", "Remarks"],
+                    [*roster_row(1, "A"), "Engineering", "Digital", "Leave: 3-5 Nov"],
+                ]
+            )
+        )
+
+        saved = await client.post(
+            "/api/roster/versions",
+            data={"effective_from": "2026-09-01"},
+            files=files,
+            headers=auth_headers,
+        )
+        listed = await client.get(
+            "/api/roster/employees", params={"as_of": "2026-09-01"}, headers=auth_headers
+        )
+
+        assert saved.status_code == 201
+        employee = listed.json()["data"]["employees"][0]
+        assert employee["department"] == "Engineering"
+        assert employee["business_unit"] == "Digital"
+        assert employee["remarks"] == "Leave: 3-5 Nov"
+        assert employee["source_sheet"] == "Sheet"
+
+    async def test_blank_locations_are_stored_as_null(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        rows = [[1, "A", "M", None, None, "Yes", None, None, None, None]]
+
+        saved = await save_roster(client, auth_headers, rows=rows)
+        listed = await client.get(
+            "/api/roster/employees", params={"as_of": "2026-09-01"}, headers=auth_headers
+        )
+
+        assert saved.status_code == 201
+        employee = listed.json()["data"]["employees"][0]
+        assert employee["base_location"] is None
+        assert employee["office_location"] is None
+
+    async def test_file_with_no_usable_rows_is_rejected(
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         response = await save_roster(
-            client, auth_headers, rows=[roster_row(1, "A"), roster_row(1, "B")]
+            client,
+            auth_headers,
+            rows=[[3, "C", "M", "K", "O", "Sometimes", None, None, None, None]],
         )
 
         assert response.status_code == 400
-        assert "Fix the roster errors" in response.json()["error"]["message"]
+        assert "no usable rows" in response.json()["error"]["message"]
 
 
 class TestListVersions:

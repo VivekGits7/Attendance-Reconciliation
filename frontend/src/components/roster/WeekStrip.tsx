@@ -17,7 +17,7 @@ export function WeekStrip({ days }: { days: Weekday[] }) {
     ({ name }) => name,
   );
   return (
-    <div
+    <span
       className="week-strip"
       role="img"
       aria-label={
@@ -27,12 +27,12 @@ export function WeekStrip({ days }: { days: Weekday[] }) {
       {WEEK.map(({ day, short, name }) => (
         <span
           key={day}
-          title={`${name}: ${office.has(day) ? "office day" : "not in office"}`}
+          title={`${name}: ${office.has(day) ? "office day" : "not scheduled"}`}
           className={cn("week-strip-day", office.has(day) && "on")}
         >
           {short}
         </span>
       ))}
-    </div>
+    </span>
   );
 }

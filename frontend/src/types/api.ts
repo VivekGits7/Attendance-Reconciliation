@@ -66,9 +66,11 @@ export interface paths {
      *     - **file**: roster file, required, xlsx or csv, sent as multipart form data
      *     - **effective_from**: first day the roster applies, required, a date like 2026-09-01
      *     - columns are Emp Code, Name, Manager Name, Base Location, Office Location, Monday to Friday
+     *     - Manager Name, Leader, Department, Category, BU, Level and Remarks are optional
+     *     - every sheet of a workbook is read and merged into one roster
      *     - common alternative header names and small spelling slips are accepted
      *     - weekday cells accept Yes, Y, 1, True, Present, No, N, 0, False or blank
-     *     - Manager Name is optional
+     *     - errors list rows left out, warnings list kept rows worth checking, neither blocks a save
      *     - files above the import size limit are rejected with 413
      */
     post: operations["preview_roster_file_api_roster_preview_post"];
@@ -104,7 +106,8 @@ export interface paths {
      *     - **file**: roster file, required, xlsx or csv, sent as multipart form data
      *     - **effective_from**: first day the roster applies, required, a date like 2026-09-01
      *     - returns 201 for a new version, or 200 with duplicate true for the same file and date
-     *     - rejects files that still have errors in the preview
+     *     - saves the usable rows and keeps the preview errors and warnings with the version
+     *     - rejects a file with no usable rows
      *     - files above the import size limit are rejected with 413
      */
     post: operations["create_roster_version_api_roster_versions_post"];
@@ -184,12 +187,14 @@ export interface paths {
      * @description Parse an access card file and check it against saved punches and the roster. Nothing is saved.
      *
      *     - **file**: access card file, required, xlsx or csv, sent as multipart form data
-     *     - columns are EmployeeCode, AttDate, FirstPunch, EndPunch, and EmployeeName is optional
+     *     - columns are EmployeeCode and AttDate, while EmployeeName, FirstPunch and EndPunch are optional
+     *     - a row with only a code and a date counts as present, and never clears times already saved
      *     - common alternative header names and small spelling slips are accepted
      *     - csv dates use ISO format like 2026-09-03 and 2026-09-03 09:15:00
      *     - needs at least one saved roster version
      *     - previously imported files can be approved again when punches are missing
      *     - changed saved times are listed in conflicts as before and after values for approval
+     *     - unmatched lists codes not on the roster, roster_without_swipes lists the reverse
      *     - files above the import size limit are rejected with 413
      */
     post: operations["preview_punch_file_api_punches_imports_preview_post"];
@@ -346,6 +351,125 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/remarks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List roster remarks and how each was read
+     * @description List the remarks in a month's roster and how the system read each one.
+     *
+     *     - **roster_month**: required, any day in the month, reads that month's latest roster
+     *     - **needs_review**: optional, true is the remarks needing review list
+     *     - **category**: optional, leave, remote, onsite, notice_period, other, flag_only, not_excused
+     *     - **search**: optional partial match on code, name or remark
+     *     - **manager_name**: optional exact manager, case does not matter, Unassigned for blank
+     *     - **sort_by**: employee_code, employee_name, manager_name or excused_days, default employee_code
+     *     - **sort_order**: a_to_z or z_to_a, defaults to a_to_z
+     *     - **limit**: rows per page, 1 to 100, defaults to 50
+     *     - **offset**: rows to skip, defaults to 0
+     *     - review_reason is unrecognized, flag_only, undated_leave or unreadable_dates
+     */
+    get: operations["get_remarks_api_remarks_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/remarks/overrides": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set how a remark should be read
+     * @description Save HR's decision on one remark, replacing any earlier decision for that month.
+     *
+     *     - **roster_month**: required, any day in the month
+     *     - **employee_code**: required, must have a remark in that month's roster
+     *     - **category**: required, leave, remote, onsite, notice_period, other or not_excused
+     *     - **excused_dates**: optional, days inside that month, leave out to excuse the whole month
+     *     - not_excused keeps every day in the reconciliation and takes no dates
+     *     - the decision stops applying if the remark text changes in a later upload
+     */
+    put: operations["put_override_api_remarks_overrides_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/remarks/keywords": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List remark keywords
+     * @description List every keyword used to read remarks, ordered by category then keyword.
+     */
+    get: operations["get_keywords_api_remarks_keywords_get"];
+    put?: never;
+    /**
+     * Add a remark keyword
+     * @description Add a keyword without a code change, for example a client name.
+     *
+     *     - **keyword**: required, 1 to 100 characters
+     *     - keywords match whole words and ignore case and punctuation
+     *     - **category**: required, leave, remote, onsite, notice_period, other or flag_only
+     *     - flag_only remarks are listed for HR and excuse nothing, even if they match another keyword
+     */
+    post: operations["post_keyword_api_remarks_keywords_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/remarks/keywords/{remark_keyword_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove a remark keyword
+     * @description Remove a keyword.
+     *
+     *     - **remark_keyword_id**: the keyword's UUID, passed in the path
+     *     - remarks that only matched this keyword go to the review list
+     */
+    delete: operations["remove_keyword_api_remarks_keywords__remark_keyword_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Edit a remark keyword
+     * @description Change a keyword's text or category.
+     *
+     *     - **remark_keyword_id**: the keyword's UUID, passed in the path
+     *     - **keyword**: optional, 1 to 100 characters
+     *     - **category**: optional, leave, remote, onsite, notice_period, other or flag_only
+     *     - send at least one of them
+     */
+    patch: operations["patch_keyword_api_remarks_keywords__remark_keyword_id__patch"];
+    trace?: never;
+  };
   "/api/reports/dashboard": {
     parameters: {
       query?: never;
@@ -357,10 +481,14 @@ export interface paths {
      * Get the dashboard
      * @description Summary cards, top and bottom 5, weekly trend and data notes for a period.
      *
-     *     - **date_from**, **date_to**: optional, both or neither, defaults to last full week
+     *     - **date_from**, **date_to**: optional, both or neither, defaults to last full month
      *     - **report_id**: optional saved report, its snapshot is used instead of live data
      *     - **manager_name**: optional, one L1 manager, use Unassigned for blank managers
+     *     - **leader**, **department**, **category**, **business_unit**, **level**: optional
+     *     - **office_location**: optional, use Unassigned for blank values on any of these
      *     - compliance is present days divided by expected days, rounded to one decimal
+     *     - days excused by a remark and holidays are not expected days
+     *     - exceptions counts every tag, open_items counts people still waiting for an action
      */
     get: operations["get_dashboard_api_reports_dashboard_get"];
     put?: never;
@@ -382,14 +510,21 @@ export interface paths {
      * List employee attendance
      * @description The employee attendance table for a period or a saved report.
      *
-     *     - **date_from**, **date_to**, **report_id**, **manager_name**: same as the dashboard
+     *     - **date_from**, **date_to**, **report_id**: same as the dashboard
+     *     - **manager_name**, **leader**, **department**, **category**, **business_unit**: optional
+     *     - **level**, **office_location**: optional, same as the dashboard
+     *     - **exception_type**: optional, rostered_absent, unrostered_presence, low_compliance, repeat
+     *     - exception_type also takes roster_gap or remark_review
+     *     - **has_exceptions**: optional, true is the non-compliance view
+     *     - **action_status**: optional, open or done
      *     - **search**: optional partial match on name or code
      *     - **finding**: optional, all_recorded, some_missed, absent_all_days or not_scheduled
      *     - **needs_attention**: optional, true for people with missed days
      *     - **reviewed**: optional, saved reports only
-     *     - **sort_by**: employee_code, employee_name, manager_name, compliance or missed_days
+     *     - **sort_by**: employee_code, employee_name, manager_name, compliance, missed_days, exceptions
      *     - **sort_order**: defaults to a_to_z, latest and oldest act like z_to_a and a_to_z here
      *     - review is null on live reports
+     *     - people with swipes but no roster row only appear when exception_type is roster_gap
      */
     get: operations["get_report_employees_api_reports_employees_get"];
     put?: never;
@@ -413,8 +548,10 @@ export interface paths {
      *
      *     - **employee_code**: passed in the path, matched after trimming and uppercasing
      *     - **date_from**, **date_to**, **report_id**: same as the dashboard
-     *     - status is present, absent, not_scheduled, holiday, weekend or not_on_roster
+     *     - status is present, absent, not_scheduled, holiday, weekend, not_on_roster, excused
+     *     - status can also be unrostered_present, a swipe on a day not rostered
      *     - punch times are shown on any day that has them
+     *     - excuse shows the keyword and remark on an excused day
      */
     get: operations["get_employee_days_api_reports_employees__employee_code__days_get"];
     put?: never;
@@ -436,7 +573,9 @@ export interface paths {
      * List manager compliance
      * @description Compliance per L1 manager, ranked by compliance.
      *
-     *     - **date_from**, **date_to**, **report_id**, **manager_name**: same as the dashboard
+     *     - **date_from**, **date_to**, **report_id**: same as the dashboard
+     *     - **manager_name**, **leader**, **department**, **category**, **business_unit**: optional
+     *     - **level**, **office_location**: optional, same as the dashboard
      *     - **search**: optional partial match on manager name
      *     - **sort_by**: manager_name, compliance, employees or absent_days
      *     - **sort_order**: defaults to a_to_z, latest and oldest act like z_to_a and a_to_z here
@@ -445,6 +584,133 @@ export interface paths {
     get: operations["get_manager_compliance_api_reports_managers_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/reports/monthly-trend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get compliance month by month
+     * @description Compliance per month from live data, oldest first, with the change on the month before.
+     *
+     *     - **months**: optional, 1 to 12, defaults to 6
+     *     - **date_to**: optional last day to include
+     *     - **manager_name**, **leader**, **department**, **category**, **business_unit**: optional
+     *     - **level**, **office_location**: optional, same as the dashboard
+     *     - change is null when either month has no expected days
+     */
+    get: operations["get_monthly_trend_api_reports_monthly_trend_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/reports/filter-options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the values the filter bar can offer
+     * @description The distinct manager, leader, department, category, BU, level and office values in a period.
+     *
+     *     - **date_from**, **date_to**, **report_id**: same as the dashboard
+     *     - blank values come back as Unassigned
+     */
+    get: operations["get_filter_options_api_reports_filter_options_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/reports/data-errors": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List problems found in roster uploads
+     * @description The data errors exception report, from the rosters that cover a period.
+     *
+     *     - **date_from**, **date_to**, **report_id**: same as the dashboard
+     *     - **limit**: rows per page, 1 to 100, defaults to 50
+     *     - **offset**: rows to skip, defaults to 0
+     *     - covers duplicates, blank rosters, missing managers and unrecognised columns
+     */
+    get: operations["get_data_errors_api_reports_data_errors_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/reports/{report_id}/manager-packs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Download every manager pack as a zip
+     * @description Build one Excel per manager with exceptions, from a saved report, and send them as a zip.
+     *
+     *     - **report_id**: saved report UUID, passed in the path
+     *     - the first sheet has one line per employee with Action and Remarks columns to fill in
+     *     - the second sheet has the day level detail
+     *     - managers with no exceptions in their team get no file
+     */
+    post: operations["post_manager_packs_api_reports__report_id__manager_packs_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/reports/{report_id}/actions/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Save actions from filled manager packs
+     * @description Read filled manager packs and record each action on the saved report.
+     *
+     *     - **report_id**: saved report UUID, passed in the path
+     *     - **files**: required, one or more filled packs, sent as multipart form data
+     *     - needs the Employee code, Action and Remarks columns on the first sheet
+     *     - a blank cell never clears an action already saved
+     *     - a person stays an open item until Action has text
+     *     - one unreadable file stops the whole import and nothing is saved
+     *     - codes not in the report are listed in errors and the rest are still saved
+     */
+    post: operations["post_action_import_api_reports__report_id__actions_import_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -475,6 +741,8 @@ export interface paths {
      *
      *     - **date_from**, **date_to**: required
      *     - **label**: optional, defaults to the date range
+     *     - this is the shared version, so settle remark overrides before saving
+     *     - later keyword or override changes do not change a saved report
      */
     post: operations["create_saved_report_api_reports_post"];
     delete?: never;
@@ -525,14 +793,21 @@ export interface paths {
      *     - **date_from**, **date_to**: optional live period, both or neither
      *     - **report_id**: optional saved report, overrides the dates
      *     - **manager_name**: optional, one manager's span of control
+     *     - **leader**, **department**, **category**, **business_unit**, **level**: optional
+     *     - **office_location**: optional, same as the dashboard
      *     - **needs_attention_only**: optional, defaults to false
      *     - **search**: optional, employee name or code contains this text
      *     - **finding**: optional, one of all_recorded, some_missed, absent_all_days, not_scheduled
      *     - **reviewed**: optional, saved reports only, true or false
+     *     - **exception_type**: optional, same as the employee list
+     *     - **has_exceptions**: optional, true or false
+     *     - **action_status**: optional, open or done
+     *     - **view**: full or leader_summary, defaults to full, leader_summary is xlsx or csv only
      *     - **sort_by**: optional, employee_name, employee_code, manager_name, compliance, missed_days
+     *     - sort_by also takes exceptions
      *     - **sort_order**: optional, one of a_to_z, z_to_a, latest, oldest, defaults to a_to_z
      *     - **format**: pdf, xlsx or csv, defaults to pdf
-     *     - summary, top and bottom 5, weekly trend and managers follow the dates and manager
+     *     - summary, top and bottom 5, weekly trend and managers follow the dates and the cuts
      *     - employee lists follow every filter above, in the chosen sort order
      *     - pdf mirrors the dashboard look, xlsx has one sheet per section, csv stacks the same sections
      *     - returns 503 when the PDF printer is unavailable
@@ -643,6 +918,71 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** ActionImportData */
+    ActionImportData: {
+      /**
+       * Updated
+       * @description Employees whose action was saved
+       * @example 12
+       */
+      updated: number;
+      /**
+       * Blank Rows
+       * @description Rows left blank by the manager
+       * @example 3
+       */
+      blank_rows: number;
+      /**
+       * Error Count
+       * @description Rows that could not be used
+       * @example 1
+       */
+      error_count: number;
+      /**
+       * Errors
+       * @description Why rows were not used, capped
+       */
+      errors: components["schemas"]["FileIssueData"][];
+    };
+    /**
+     * ActionImportResponse
+     * @example {
+     *       "data": {
+     *         "blank_rows": 3,
+     *         "error_count": 1,
+     *         "errors": [
+     *           {
+     *             "column": "Employee code",
+     *             "message": "pack.xlsx: Employee code 999 is not in this report"
+     *           }
+     *         ],
+     *         "updated": 12
+     *       },
+     *       "message": "Actions saved",
+     *       "success": true
+     *     }
+     */
+    ActionImportResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /** @description Import result */
+      data: components["schemas"]["ActionImportData"];
+    };
+    /**
+     * ActionStatus
+     * @enum {string}
+     */
+    ActionStatus: "open" | "done";
     /** ActivityDetails */
     ActivityDetails: {
       /**
@@ -743,6 +1083,65 @@ export interface components {
        * @example null
        */
       manager_name?: string | null;
+      /**
+       * View
+       * @description Export view
+       * @example null
+       */
+      view?: string | null;
+      /**
+       * Keyword
+       * @description Remark keyword
+       * @example null
+       */
+      keyword?: string | null;
+      /**
+       * Previous Keyword
+       * @description Remark keyword before the change
+       * @example null
+       */
+      previous_keyword?: string | null;
+      /**
+       * Category
+       * @description Remark category
+       * @example null
+       */
+      category?: string | null;
+      /**
+       * Previous Category
+       * @description Remark category before the change
+       * @example null
+       */
+      previous_category?: string | null;
+      /**
+       * Remark
+       * @description Remark decided on
+       * @example null
+       */
+      remark?: string | null;
+      /**
+       * Roster Month
+       * @description Roster month of the remark
+       */
+      roster_month?: string | null;
+      /**
+       * Excused Dates
+       * @description Days HR excused, empty means whole month
+       * @example null
+       */
+      excused_dates?: string[] | null;
+      /**
+       * Managers
+       * @description Manager packs built
+       * @example null
+       */
+      managers?: number | null;
+      /**
+       * Files
+       * @description Filled packs uploaded
+       * @example null
+       */
+      files?: number | null;
     };
     /** ActivityItem */
     ActivityItem: {
@@ -873,12 +1272,19 @@ export interface components {
       | "holiday_deleted"
       | "report_saved"
       | "review_updated"
-      | "report_exported";
+      | "report_exported"
+      | "remark_keyword_created"
+      | "remark_keyword_updated"
+      | "remark_keyword_deleted"
+      | "remark_override_saved"
+      | "manager_packs_exported"
+      | "actions_imported";
     /**
      * AuditEntity
      * @enum {string}
      */
-    AuditEntity: "roster_version" | "punch_import" | "holiday" | "report";
+    AuditEntity:
+      "roster_version" | "punch_import" | "holiday" | "report" | "remark";
     /**
      * AuthResponse
      * @example {
@@ -995,6 +1401,14 @@ export interface components {
        */
       client_secret?: string | null;
     };
+    /** Body_post_action_import_api_reports__report_id__actions_import_post */
+    Body_post_action_import_api_reports__report_id__actions_import_post: {
+      /**
+       * Files
+       * @description Filled manager packs, one or more xlsx or csv files
+       */
+      files: string[];
+    };
     /** Body_preview_punch_file_api_punches_imports_preview_post */
     Body_preview_punch_file_api_punches_imports_preview_post: {
       /**
@@ -1094,9 +1508,19 @@ export interface components {
      *           "absent_days": 44,
      *           "compliance": 36.2,
      *           "employees": 173,
+     *           "exception_counts": {
+     *             "low_compliance": 30,
+     *             "remark_review": 0,
+     *             "repeat": 10,
+     *             "roster_gap": 135,
+     *             "rostered_absent": 44,
+     *             "unrostered_presence": 8
+     *           },
+     *           "exceptions": 96,
      *           "expected_days": 69,
      *           "needs_attention": 44,
      *           "not_scheduled": 18,
+     *           "open_items": 44,
      *           "present_days": 25,
      *           "ranked_employees": 155,
      *           "reviewed": 0
@@ -1142,6 +1566,128 @@ export interface components {
       /** @description Dashboard data */
       data: components["schemas"]["DashboardData"];
     };
+    /** DataErrorItem */
+    DataErrorItem: {
+      /**
+       * File Name
+       * @description Roster file
+       * @example Roster_2026.xlsx
+       */
+      file_name: string;
+      /**
+       * Effective From
+       * Format: date
+       * @description First day that roster applies
+       */
+      effective_from: string;
+      /**
+       * Sheet
+       * @description Workbook sheet
+       * @example Roster
+       */
+      sheet: string | null;
+      /**
+       * Row
+       * @description Spreadsheet row number
+       * @example 12
+       */
+      row: number | null;
+      /**
+       * Column
+       * @description Column with the problem
+       * @example Remarks
+       */
+      column: string | null;
+      /**
+       * Message
+       * @description What was found
+       * @example This person has no office days and no remark
+       */
+      message: string;
+    };
+    /**
+     * DataErrorListResponse
+     * @example {
+     *       "data": [
+     *         {
+     *           "column": "Remarks",
+     *           "effective_from": "2026-09-01",
+     *           "file_name": "Roster_2026.xlsx",
+     *           "message": "This person has no office days and no remark",
+     *           "row": 12,
+     *           "sheet": "Roster"
+     *         }
+     *       ],
+     *       "limit": 50,
+     *       "message": "Data errors retrieved",
+     *       "offset": 0,
+     *       "success": true,
+     *       "total": 1
+     *     }
+     */
+    DataErrorListResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /**
+       * Total
+       * @description Rows matching the filters
+       * @example 42
+       */
+      total: number;
+      /**
+       * Limit
+       * @description Rows per page
+       * @example 50
+       */
+      limit: number;
+      /**
+       * Offset
+       * @description Rows skipped
+       * @example 0
+       */
+      offset: number;
+      /**
+       * Data
+       * @description Problems found when rosters were uploaded
+       */
+      data: components["schemas"]["DataErrorItem"][];
+    };
+    /** DayExcuseData */
+    DayExcuseData: {
+      /**
+       * @description Why the day is excused
+       * @example leave
+       */
+      category: components["schemas"]["RemarkCategory"];
+      /**
+       * Keyword
+       * @description Keyword that matched
+       * @example leave
+       */
+      keyword: string | null;
+      /**
+       * Remark
+       * @description Remark written by HR
+       * @example Leave: 3-5 Nov
+       */
+      remark: string;
+      /**
+       * Overridden
+       * @description Whether HR decided this by hand
+       * @example false
+       */
+      overridden: boolean;
+    };
     /** DayItem */
     DayItem: {
       /**
@@ -1177,6 +1723,11 @@ export interface components {
        * @example null
        */
       holiday: string | null;
+      /**
+       * @description Why this day is excused
+       * @example null
+       */
+      excuse: components["schemas"]["DayExcuseData"] | null;
     };
     /**
      * DayStatus
@@ -1188,7 +1739,9 @@ export interface components {
       | "not_scheduled"
       | "holiday"
       | "weekend"
-      | "not_on_roster";
+      | "not_on_roster"
+      | "excused"
+      | "unrostered_present";
     /** EmployeeDaysData */
     EmployeeDaysData: {
       /**
@@ -1331,6 +1884,56 @@ export interface components {
        */
       type: string;
     };
+    /** ExceptionCountsData */
+    ExceptionCountsData: {
+      /**
+       * Rostered Absent
+       * @description People with a missed rostered day
+       * @example 131
+       */
+      rostered_absent: number;
+      /**
+       * Unrostered Presence
+       * @description People who swiped off roster
+       * @example 80
+       */
+      unrostered_presence: number;
+      /**
+       * Low Compliance
+       * @description People below the threshold
+       * @example 114
+       */
+      low_compliance: number;
+      /**
+       * Repeat
+       * @description People with repeat absence
+       * @example 104
+       */
+      repeat: number;
+      /**
+       * Roster Gap
+       * @description On the roster with no swipes, plus swipes with no roster row
+       * @example 163
+       */
+      roster_gap: number;
+      /**
+       * Remark Review
+       * @description Remarks HR needs to check
+       * @example 0
+       */
+      remark_review: number;
+    };
+    /**
+     * ExceptionType
+     * @enum {string}
+     */
+    ExceptionType:
+      | "rostered_absent"
+      | "unrostered_presence"
+      | "low_compliance"
+      | "repeat"
+      | "roster_gap"
+      | "remark_review";
     /**
      * ExportFormat
      * @enum {string}
@@ -1347,7 +1950,8 @@ export interface components {
      *       "needs_attention_only": false,
      *       "search": "Sen",
      *       "sort_by": "employee_name",
-     *       "sort_order": "a_to_z"
+     *       "sort_order": "a_to_z",
+     *       "view": "full"
      *     }
      */
     ExportRequest: {
@@ -1400,6 +2004,70 @@ export interface components {
        */
       reviewed?: boolean | null;
       /**
+       * Leader
+       * @description One leader only
+       * @example null
+       */
+      leader?: string | null;
+      /**
+       * Department
+       * @description One department only
+       * @example null
+       */
+      department?: string | null;
+      /**
+       * Category
+       * @description One category only
+       * @example null
+       */
+      category?: string | null;
+      /**
+       * Business Unit
+       * @description One business unit only
+       * @example null
+       */
+      business_unit?: string | null;
+      /**
+       * Level
+       * @description One level only
+       * @example null
+       */
+      level?: string | null;
+      /**
+       * Office Location
+       * @description One office only
+       * @example null
+       */
+      office_location?: string | null;
+      /**
+       * @description Only employees with this exception
+       * @example null
+       */
+      exception_type?: components["schemas"]["ExceptionType"] | null;
+      /**
+       * Has Exceptions
+       * @description Only employees with or without exceptions
+       * @example null
+       */
+      has_exceptions?: boolean | null;
+      /**
+       * @description Only open or done items
+       * @example null
+       */
+      action_status?: components["schemas"]["ActionStatus"] | null;
+      /**
+       * @description Full report or the leader summary
+       * @default full
+       * @example full
+       */
+      view: components["schemas"]["ExportView"];
+      /**
+       * @description Week or month trend, as chosen on screen
+       * @default weekly
+       * @example weekly
+       */
+      trend_view: components["schemas"]["TrendView"];
+      /**
        * @description Employee list sort column
        * @default employee_name
        * @example employee_name
@@ -1418,6 +2086,11 @@ export interface components {
        */
       format: components["schemas"]["ExportFormat"];
     };
+    /**
+     * ExportView
+     * @enum {string}
+     */
+    ExportView: "full" | "leader_summary";
     /** FileIssueData */
     FileIssueData: {
       /**
@@ -1438,6 +2111,12 @@ export interface components {
        * @example Use Yes or leave blank
        */
       message: string;
+      /**
+       * Sheet
+       * @description Workbook sheet with the problem
+       * @example Roster
+       */
+      sheet: string | null;
     };
     /**
      * Finding
@@ -1804,6 +2483,75 @@ export interface components {
        * @example Request completed successfully
        */
       message: string;
+    };
+    /** MonthlyTrendPointData */
+    MonthlyTrendPointData: {
+      /**
+       * Month
+       * Format: date
+       * @description First day of the month
+       * @example 2026-09-01
+       */
+      month: string;
+      /**
+       * Expected Days
+       * @description Expected office days
+       * @example 1345
+       */
+      expected_days: number;
+      /**
+       * Present Days
+       * @description Expected days with a punch
+       * @example 607
+       */
+      present_days: number;
+      /**
+       * Compliance
+       * @description Compliance percent
+       * @example 45.1
+       */
+      compliance: number | null;
+      /**
+       * Change
+       * @description Points up or down on last month
+       * @example -2.4
+       */
+      change: number | null;
+    };
+    /**
+     * MonthlyTrendResponse
+     * @example {
+     *       "data": [
+     *         {
+     *           "change": -2.4,
+     *           "compliance": 45.1,
+     *           "expected_days": 1345,
+     *           "month": "2026-09-01",
+     *           "present_days": 607
+     *         }
+     *       ],
+     *       "message": "Monthly trend ready",
+     *       "success": true
+     *     }
+     */
+    MonthlyTrendResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /**
+       * Data
+       * @description Compliance per month, oldest first
+       */
+      data: components["schemas"]["MonthlyTrendPointData"][];
     };
     /**
      * NotFoundResponse
@@ -2300,6 +3048,11 @@ export interface components {
        * @description Codes not on the roster
        */
       unmatched: components["schemas"]["UnmatchedPreviewItem"][];
+      /**
+       * Roster Without Swipes
+       * @description Rostered employees with no swipe in this file
+       */
+      roster_without_swipes: components["schemas"]["RosterWithoutSwipesItem"][];
     };
     /**
      * PunchPreviewResponse
@@ -2315,6 +3068,12 @@ export interface components {
      *         "file_name": "Access_Card_Data.xlsx",
      *         "merged_rows": 0,
      *         "records": 1889,
+     *         "roster_without_swipes": [
+     *           {
+     *             "employee_code": "10004",
+     *             "employee_name": "Employee Four"
+     *           }
+     *         ],
      *         "single_punch_days": 42,
      *         "source_rows": 1889,
      *         "to_add": 1889,
@@ -2422,6 +3181,359 @@ export interface components {
       /** @description Error information */
       error: components["schemas"]["ErrorBody"];
     };
+    /**
+     * RemarkCategory
+     * @enum {string}
+     */
+    RemarkCategory:
+      | "leave"
+      | "remote"
+      | "onsite"
+      | "notice_period"
+      | "other"
+      | "flag_only"
+      | "not_excused";
+    /** RemarkItem */
+    RemarkItem: {
+      /**
+       * Employee Code
+       * @description Employee code
+       * @example 10001
+       */
+      employee_code: string;
+      /**
+       * Employee Name
+       * @description Employee name
+       * @example Employee One
+       */
+      employee_name: string;
+      /**
+       * Manager Name
+       * @description Manager or Unassigned
+       * @example Manager One
+       */
+      manager_name: string;
+      /**
+       * Remark
+       * @description Remark written by HR
+       * @example Leave: 3-5 Nov
+       */
+      remark: string;
+      /**
+       * @description How it was read
+       * @example leave
+       */
+      category: components["schemas"]["RemarkCategory"] | null;
+      /**
+       * Keyword
+       * @description Keyword that matched
+       * @example leave
+       */
+      keyword: string | null;
+      /**
+       * Excused Dates
+       * @description Days this remark excuses
+       * @example [
+       *       "2026-11-03"
+       *     ]
+       */
+      excused_dates: string[];
+      /**
+       * Needs Review
+       * @description Whether HR needs to check it
+       * @example false
+       */
+      needs_review: boolean;
+      /**
+       * @description Why HR needs to check it
+       * @example null
+       */
+      review_reason: components["schemas"]["RemarkReviewReason"] | null;
+      /**
+       * Overridden
+       * @description Whether HR set this by hand
+       * @example false
+       */
+      overridden: boolean;
+    };
+    /**
+     * RemarkItemResponse
+     * @example {
+     *       "data": {
+     *         "category": "leave",
+     *         "employee_code": "10001",
+     *         "employee_name": "Employee One",
+     *         "excused_dates": [
+     *           "2026-11-03"
+     *         ],
+     *         "manager_name": "Manager One",
+     *         "needs_review": false,
+     *         "overridden": true,
+     *         "remark": "Leave: 3-5 Nov"
+     *       },
+     *       "message": "Remark updated",
+     *       "success": true
+     *     }
+     */
+    RemarkItemResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /** @description The remark after the override */
+      data: components["schemas"]["RemarkItem"];
+    };
+    /**
+     * RemarkKeywordCreateRequest
+     * @example {
+     *       "category": "remote",
+     *       "keyword": "WFH"
+     *     }
+     */
+    RemarkKeywordCreateRequest: {
+      /**
+       * Keyword
+       * @description Word or phrase to look for
+       * @example WFH
+       */
+      keyword: string;
+      /**
+       * @description What the keyword means
+       * @example remote
+       */
+      category: components["schemas"]["RemarkCategory"];
+    };
+    /** RemarkKeywordData */
+    RemarkKeywordData: {
+      /**
+       * Remark Keyword Id
+       * @description Keyword id
+       * @example 7c1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f
+       */
+      remark_keyword_id: string;
+      /**
+       * Keyword
+       * @description Word or phrase looked for
+       * @example WFH
+       */
+      keyword: string;
+      /**
+       * @description What the keyword means
+       * @example remote
+       */
+      category: components["schemas"]["RemarkCategory"];
+      /**
+       * Updated At
+       * Format: date-time
+       * @description When the keyword last changed
+       */
+      updated_at: string;
+    };
+    /**
+     * RemarkKeywordListResponse
+     * @example {
+     *       "data": [
+     *         {
+     *           "category": "remote",
+     *           "keyword": "WFH",
+     *           "remark_keyword_id": "7c1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+     *           "updated_at": "2026-11-05T06:40:00Z"
+     *         }
+     *       ],
+     *       "message": "Keywords retrieved",
+     *       "success": true
+     *     }
+     */
+    RemarkKeywordListResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /**
+       * Data
+       * @description All keywords
+       */
+      data: components["schemas"]["RemarkKeywordData"][];
+    };
+    /**
+     * RemarkKeywordResponse
+     * @example {
+     *       "data": {
+     *         "category": "remote",
+     *         "keyword": "WFH",
+     *         "remark_keyword_id": "7c1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+     *         "updated_at": "2026-11-05T06:40:00Z"
+     *       },
+     *       "message": "Keyword added",
+     *       "success": true
+     *     }
+     */
+    RemarkKeywordResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /** @description Keyword */
+      data: components["schemas"]["RemarkKeywordData"];
+    };
+    /**
+     * RemarkKeywordUpdateRequest
+     * @example {
+     *       "category": "remote"
+     *     }
+     */
+    RemarkKeywordUpdateRequest: {
+      /**
+       * Keyword
+       * @description New word or phrase
+       * @example Work from home
+       */
+      keyword?: string | null;
+      /**
+       * @description New meaning
+       * @example remote
+       */
+      category?: components["schemas"]["RemarkCategory"] | null;
+    };
+    /**
+     * RemarkListResponse
+     * @example {
+     *       "data": [
+     *         {
+     *           "category": "leave",
+     *           "employee_code": "10001",
+     *           "employee_name": "Employee One",
+     *           "excused_dates": [
+     *             "2026-11-03",
+     *             "2026-11-04",
+     *             "2026-11-05"
+     *           ],
+     *           "keyword": "leave",
+     *           "manager_name": "Manager One",
+     *           "needs_review": false,
+     *           "overridden": false,
+     *           "remark": "Leave: 3-5 Nov"
+     *         }
+     *       ],
+     *       "limit": 50,
+     *       "message": "Remarks retrieved",
+     *       "offset": 0,
+     *       "success": true,
+     *       "total": 1
+     *     }
+     */
+    RemarkListResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /**
+       * Total
+       * @description Rows matching the filters
+       * @example 42
+       */
+      total: number;
+      /**
+       * Limit
+       * @description Rows per page
+       * @example 50
+       */
+      limit: number;
+      /**
+       * Offset
+       * @description Rows skipped
+       * @example 0
+       */
+      offset: number;
+      /**
+       * Data
+       * @description Remarks and how each was read
+       */
+      data: components["schemas"]["RemarkItem"][];
+    };
+    /**
+     * RemarkOverrideRequest
+     * @example {
+     *       "category": "leave",
+     *       "employee_code": "10001",
+     *       "excused_dates": [
+     *         "2026-11-03"
+     *       ],
+     *       "roster_month": "2026-11-01"
+     *     }
+     */
+    RemarkOverrideRequest: {
+      /**
+       * Roster Month
+       * Format: date
+       * @description Any day in the roster month
+       * @example 2026-11-01
+       */
+      roster_month: string;
+      /**
+       * Employee Code
+       * @description Employee code
+       * @example 10001
+       */
+      employee_code: string;
+      /**
+       * @description What HR decided
+       * @example leave
+       */
+      category: components["schemas"]["RemarkCategory"];
+      /**
+       * Excused Dates
+       * @description Days to excuse, leave out to excuse the whole month
+       * @example [
+       *       "2026-11-03"
+       *     ]
+       */
+      excused_dates?: string[] | null;
+    };
+    /**
+     * RemarkReviewReason
+     * @enum {string}
+     */
+    RemarkReviewReason:
+      "unrecognized" | "flag_only" | "undated_leave" | "unreadable_dates";
+    /**
+     * RemarkSortBy
+     * @enum {string}
+     */
+    RemarkSortBy:
+      "employee_code" | "employee_name" | "manager_name" | "excused_days";
     /** ReportEmployeeItem */
     ReportEmployeeItem: {
       /**
@@ -2478,27 +3590,156 @@ export interface components {
       missed_dates: string[];
       /** @description HR review, null on live reports */
       review: components["schemas"]["ReviewData"] | null;
+      /**
+       * Exceptions
+       * @description Exception tags
+       * @example [
+       *       "rostered_absent",
+       *       "low_compliance"
+       *     ]
+       */
+      exceptions: components["schemas"]["ExceptionType"][];
+      /**
+       * On Roster
+       * @description False for swipes with no roster row
+       * @example true
+       */
+      on_roster: boolean;
+      /**
+       * Swipe Days
+       * @description Days with a swipe in the period
+       * @example 0
+       */
+      swipe_days: number;
+      /**
+       * Excused Days
+       * @description Rostered days excused by a remark
+       * @example 0
+       */
+      excused_days: number;
+      /**
+       * Unrostered Dates
+       * @description Swipes on days not rostered
+       * @example []
+       */
+      unrostered_dates: string[];
+      /**
+       * Leader
+       * @description Leader
+       * @example Leader One
+       */
+      leader: string | null;
+      /**
+       * Department
+       * @description Department
+       * @example Engineering
+       */
+      department: string | null;
+      /**
+       * Category
+       * @description Employee category
+       * @example Delivery
+       */
+      category: string | null;
+      /**
+       * Business Unit
+       * @description Business unit
+       * @example Digital
+       */
+      business_unit: string | null;
+      /**
+       * Level
+       * @description Level or grade
+       * @example L3
+       */
+      level: string | null;
+      /**
+       * Office Location
+       * @description Office
+       * @example Kolkata Office
+       */
+      office_location: string | null;
+      /**
+       * Remark
+       * @description Remark written by HR
+       * @example Leave
+       */
+      remark: string | null;
+      /**
+       * @description How the remark was read
+       * @example leave
+       */
+      remark_category: components["schemas"]["RemarkCategory"] | null;
+      /**
+       * Remark Keyword
+       * @description Keyword that matched
+       * @example leave
+       */
+      remark_keyword: string | null;
+      /**
+       * @description Why HR needs to check the remark
+       * @example undated_leave
+       */
+      review_reason: components["schemas"]["RemarkReviewReason"] | null;
+      /**
+       * Action Taken
+       * @description Action from the manager
+       * @example null
+       */
+      action_taken: string | null;
+      /**
+       * Action Remarks
+       * @description Remarks from the manager
+       * @example null
+       */
+      action_remarks: string | null;
+      /**
+       * Needs Action
+       * @description Whether this is still an open item
+       * @example true
+       */
+      needs_action: boolean;
     };
     /**
      * ReportEmployeeListResponse
      * @example {
      *       "data": [
      *         {
+     *           "business_unit": "Digital",
+     *           "category": "Delivery",
      *           "compliance": 0,
+     *           "department": "Engineering",
      *           "employee_code": "10002",
      *           "employee_name": "Employee Two",
+     *           "exceptions": [
+     *             "rostered_absent",
+     *             "low_compliance",
+     *             "remark_review"
+     *           ],
+     *           "excused_days": 0,
      *           "finding": "absent_all_days",
+     *           "leader": "Leader One",
+     *           "level": "L3",
      *           "manager_name": "Manager Two",
      *           "missed_dates": [
      *             "2026-09-02"
      *           ],
      *           "missed_days": 1,
+     *           "needs_action": true,
+     *           "office_location": "Kolkata Office",
+     *           "on_roster": true,
      *           "recorded_days": 0,
+     *           "remark": "Leave",
+     *           "remark_category": "leave",
+     *           "remark_keyword": "leave",
      *           "review": {
      *             "note": "",
      *             "reviewed": false
      *           },
-     *           "scheduled_days": 1
+     *           "review_reason": "undated_leave",
+     *           "scheduled_days": 1,
+     *           "swipe_days": 0,
+     *           "unrostered_dates": []
      *         }
      *       ],
      *       "limit": 50,
@@ -2554,7 +3795,114 @@ export interface components {
       | "employee_name"
       | "manager_name"
       | "compliance"
-      | "missed_days";
+      | "missed_days"
+      | "exceptions";
+    /** ReportFilterOptionsData */
+    ReportFilterOptionsData: {
+      /**
+       * Manager Name
+       * @description Managers
+       * @example [
+       *       "Manager One"
+       *     ]
+       */
+      manager_name: string[];
+      /**
+       * Leader
+       * @description Leaders
+       * @example [
+       *       "Unassigned"
+       *     ]
+       */
+      leader: string[];
+      /**
+       * Department
+       * @description Departments
+       * @example [
+       *       "Engineering"
+       *     ]
+       */
+      department: string[];
+      /**
+       * Category
+       * @description Categories
+       * @example [
+       *       "Delivery"
+       *     ]
+       */
+      category: string[];
+      /**
+       * Business Unit
+       * @description Business units
+       * @example [
+       *       "Digital"
+       *     ]
+       */
+      business_unit: string[];
+      /**
+       * Level
+       * @description Levels
+       * @example [
+       *       "L3"
+       *     ]
+       */
+      level: string[];
+      /**
+       * Office Location
+       * @description Offices
+       * @example [
+       *       "Kolkata Office"
+       *     ]
+       */
+      office_location: string[];
+    };
+    /**
+     * ReportFilterOptionsResponse
+     * @example {
+     *       "data": {
+     *         "business_unit": [
+     *           "Digital"
+     *         ],
+     *         "category": [
+     *           "Delivery"
+     *         ],
+     *         "department": [
+     *           "Engineering"
+     *         ],
+     *         "leader": [
+     *           "Unassigned"
+     *         ],
+     *         "level": [
+     *           "L3"
+     *         ],
+     *         "manager_name": [
+     *           "Manager One",
+     *           "Unassigned"
+     *         ],
+     *         "office_location": [
+     *           "Kolkata Office"
+     *         ]
+     *       },
+     *       "message": "Filter options ready",
+     *       "success": true
+     *     }
+     */
+    ReportFilterOptionsResponse: {
+      /**
+       * Success
+       * @description Whether the request succeeded
+       * @example true
+       */
+      success: boolean;
+      /**
+       * Message
+       * @description Result message
+       * @example Request completed successfully
+       */
+      message: string;
+      /** @description Values the filter bar can offer */
+      data: components["schemas"]["ReportFilterOptionsData"];
+    };
     /** ReportNotesData */
     ReportNotesData: {
       /**
@@ -2666,6 +4014,20 @@ export interface components {
        * @example 0
        */
       reviewed: number;
+      /**
+       * Exceptions
+       * @description Exception tags across these employees
+       * @example 96
+       */
+      exceptions: number;
+      /**
+       * Open Items
+       * @description Employees still waiting for an action
+       * @example 44
+       */
+      open_items: number;
+      /** @description People per exception type */
+      exception_counts: components["schemas"]["ExceptionCountsData"];
     };
     /** ReviewData */
     ReviewData: {
@@ -2901,13 +4263,13 @@ export interface components {
        * @description Base location
        * @example Kolkata
        */
-      base_location: string;
+      base_location: string | null;
       /**
        * Office Location
        * @description Office location
        * @example Kolkata Office
        */
-      office_location: string;
+      office_location: string | null;
       /**
        * Office Days
        * @description Weekdays the employee is expected in office
@@ -2916,6 +4278,48 @@ export interface components {
        *     ]
        */
       office_days: components["schemas"]["Weekday"][];
+      /**
+       * Leader
+       * @description Leader name
+       * @example Leader One
+       */
+      leader: string | null;
+      /**
+       * Department
+       * @description Department
+       * @example Engineering
+       */
+      department: string | null;
+      /**
+       * Category
+       * @description Employee category
+       * @example Delivery
+       */
+      category: string | null;
+      /**
+       * Business Unit
+       * @description Business unit
+       * @example Digital
+       */
+      business_unit: string | null;
+      /**
+       * Level
+       * @description Level or grade
+       * @example L3
+       */
+      level: string | null;
+      /**
+       * Remarks
+       * @description Remark written by HR
+       * @example Leave: 3-5 Nov
+       */
+      remarks: string | null;
+      /**
+       * Source Sheet
+       * @description Sheet this row came from
+       * @example Roster
+       */
+      source_sheet: string | null;
     };
     /**
      * RosterEmployeeListResponse
@@ -2925,14 +4329,21 @@ export interface components {
      *         "employees": [
      *           {
      *             "base_location": "Kolkata",
+     *             "business_unit": "Digital",
+     *             "category": "Delivery",
+     *             "department": "Engineering",
      *             "employee_code": "10001",
      *             "employee_name": "Employee One",
+     *             "leader": "Leader One",
+     *             "level": "L3",
      *             "manager_name": "Manager One",
      *             "office_days": [
      *               "tuesday",
      *               "thursday"
      *             ],
-     *             "office_location": "Kolkata Office"
+     *             "office_location": "Kolkata Office",
+     *             "remarks": "Leave: 3-5 Nov",
+     *             "source_sheet": "Roster"
      *           }
      *         ],
      *         "roster_version_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
@@ -3012,7 +4423,13 @@ export interface components {
       | "manager_name"
       | "base_location"
       | "office_location"
-      | "office_days";
+      | "office_days"
+      | "leader"
+      | "department"
+      | "category"
+      | "business_unit"
+      | "level"
+      | "remarks";
     /** RosterManagerItem */
     RosterManagerItem: {
       /**
@@ -3102,7 +4519,7 @@ export interface components {
       effective_from: string;
       /**
        * Can Save
-       * @description Whether the file has no blocking errors
+       * @description Whether the file has rows to save
        * @example true
        */
       can_save: boolean;
@@ -3132,18 +4549,24 @@ export interface components {
       not_scheduled_count: number;
       /**
        * Error Count
-       * @description Total blocking errors found
+       * @description Rows left out of the roster
        * @example 0
        */
       error_count: number;
       /**
        * Errors
-       * @description Blocking problems, capped per preview
+       * @description Why rows were left out, capped per preview
        */
       errors: components["schemas"]["FileIssueData"][];
       /**
+       * Warning Count
+       * @description Kept rows worth checking
+       * @example 1
+       */
+      warning_count: number;
+      /**
        * Warnings
-       * @description Problems worth checking
+       * @description Problems worth checking, capped per preview
        */
       warnings: components["schemas"]["FileIssueData"][];
       /** @description Differences from the current roster */
@@ -3185,14 +4608,21 @@ export interface components {
      *         "employees": [
      *           {
      *             "base_location": "Kolkata",
+     *             "business_unit": "Digital",
+     *             "category": "Delivery",
+     *             "department": "Engineering",
      *             "employee_code": "10001",
      *             "employee_name": "Employee One",
+     *             "leader": "Leader One",
+     *             "level": "L3",
      *             "manager_name": "Manager One",
      *             "office_days": [
      *               "tuesday",
      *               "thursday"
      *             ],
-     *             "office_location": "Kolkata Office"
+     *             "office_location": "Kolkata Office",
+     *             "remarks": "Leave: 3-5 Nov",
+     *             "source_sheet": "Roster"
      *           }
      *         ],
      *         "error_count": 0,
@@ -3200,6 +4630,7 @@ export interface components {
      *         "file_name": "Roster_2026_Kolkata.xlsx",
      *         "manager_count": 43,
      *         "not_scheduled_count": 18,
+     *         "warning_count": 1,
      *         "warnings": [
      *           {
      *             "column": "Manager Name",
@@ -3419,6 +4850,21 @@ export interface components {
      * @enum {string}
      */
     RosterVersionSortBy: "created_at" | "effective_from";
+    /** RosterWithoutSwipesItem */
+    RosterWithoutSwipesItem: {
+      /**
+       * Employee Code
+       * @description Code on the roster
+       * @example 10004
+       */
+      employee_code: string;
+      /**
+       * Employee Name
+       * @description Name on the roster
+       * @example Employee Four
+       */
+      employee_name: string;
+    };
     /**
      * SaveReportRequest
      * @example {
@@ -3749,6 +5195,11 @@ export interface components {
       compliance: number | null;
     };
     /**
+     * TrendView
+     * @enum {string}
+     */
+    TrendView: "weekly" | "monthly";
+    /**
      * UnauthorizedResponse
      * @example {
      *       "error": {
@@ -3779,6 +5230,12 @@ export interface components {
        * @example 70002
        */
       employee_code: string;
+      /**
+       * Card Name
+       * @description Name on the card file
+       * @example Security Staff
+       */
+      card_name: string | null;
       /**
        * Days
        * @description Days with punches in the period
@@ -4110,7 +5567,7 @@ export interface operations {
           "application/json": components["schemas"]["RosterPreviewResponse"];
         };
       };
-      /** @description File is empty, not xlsx or csv, unreadable, or has invalid rows */
+      /** @description File is empty, not xlsx or csv, unreadable, or has no usable rows */
       400: {
         headers: {
           [name: string]: unknown;
@@ -4268,7 +5725,7 @@ export interface operations {
           "application/json": components["schemas"]["RosterVersionResponse"];
         };
       };
-      /** @description File is empty, not xlsx or csv, unreadable, or has invalid rows */
+      /** @description File is empty, not xlsx or csv, unreadable, or has no usable rows */
       400: {
         headers: {
           [name: string]: unknown;
@@ -5119,17 +6576,461 @@ export interface operations {
       };
     };
   };
+  get_remarks_api_remarks_get: {
+    parameters: {
+      query: {
+        /** @description Any day in the roster month */
+        roster_month: string;
+        /** @description Only remarks HR needs to check, or not */
+        needs_review?: boolean | null;
+        /** @description Only this category */
+        category?: components["schemas"]["RemarkCategory"] | null;
+        /** @description Partial match on any text */
+        search?: string | null;
+        /** @description Exact manager, use Unassigned for blank managers */
+        manager_name?: string | null;
+        /** @description Column to sort by */
+        sort_by?: components["schemas"]["RemarkSortBy"];
+        /** @description a_to_z or z_to_a */
+        sort_order?: components["schemas"]["SortOrder"];
+        /** @description Rows per page */
+        limit?: number;
+        /** @description Rows to skip */
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Remarks returned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemarkListResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  put_override_api_remarks_overrides_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemarkOverrideRequest"];
+      };
+    };
+    responses: {
+      /** @description Override saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemarkItemResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description No remark in that month's roster */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  get_keywords_api_remarks_keywords_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Keywords returned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemarkKeywordListResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  post_keyword_api_remarks_keywords_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemarkKeywordCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Keyword added */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemarkKeywordResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description That keyword already exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConflictResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  remove_keyword_api_remarks_keywords__remark_keyword_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        remark_keyword_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Keyword removed, no response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Keyword id is not a valid UUID */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BadRequestResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Keyword not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  patch_keyword_api_remarks_keywords__remark_keyword_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        remark_keyword_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemarkKeywordUpdateRequest"];
+      };
+    };
+    responses: {
+      /** @description Keyword updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RemarkKeywordResponse"];
+        };
+      };
+      /** @description Keyword id is not a valid UUID */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BadRequestResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Keyword not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description That keyword already exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConflictResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
   get_dashboard_api_reports_dashboard_get: {
     parameters: {
       query?: {
-        /** @description Period start, defaults to last full week */
+        /** @description Period start, defaults to last full month */
         date_from?: string | null;
-        /** @description Period end, defaults to last full week */
+        /** @description Period end, defaults to last full month */
         date_to?: string | null;
         /** @description Saved report id, overrides the dates */
         report_id?: string | null;
         /** @description Only this L1 manager's team */
         manager_name?: string | null;
+        /** @description Only this leader */
+        leader?: string | null;
+        /** @description Only this department */
+        department?: string | null;
+        /** @description Only this category */
+        category?: string | null;
+        /** @description Only this business unit */
+        business_unit?: string | null;
+        /** @description Only this level */
+        level?: string | null;
+        /** @description Only this office */
+        office_location?: string | null;
       };
       header?: never;
       path?: never;
@@ -5205,14 +7106,12 @@ export interface operations {
   get_report_employees_api_reports_employees_get: {
     parameters: {
       query?: {
-        /** @description Period start, defaults to last full week */
+        /** @description Period start, defaults to last full month */
         date_from?: string | null;
-        /** @description Period end, defaults to last full week */
+        /** @description Period end, defaults to last full month */
         date_to?: string | null;
         /** @description Saved report id, overrides the dates */
         report_id?: string | null;
-        /** @description Only this L1 manager's team */
-        manager_name?: string | null;
         /** @description Partial match on name or code */
         search?: string | null;
         /** @description Only this attendance finding */
@@ -5229,6 +7128,26 @@ export interface operations {
         limit?: number;
         /** @description Rows to skip */
         offset?: number;
+        /** @description Only this exception */
+        exception_type?: components["schemas"]["ExceptionType"] | null;
+        /** @description Only people with exceptions, or not */
+        has_exceptions?: boolean | null;
+        /** @description Only open or done items */
+        action_status?: components["schemas"]["ActionStatus"] | null;
+        /** @description Only this L1 manager's team */
+        manager_name?: string | null;
+        /** @description Only this leader */
+        leader?: string | null;
+        /** @description Only this department */
+        department?: string | null;
+        /** @description Only this category */
+        category?: string | null;
+        /** @description Only this business unit */
+        business_unit?: string | null;
+        /** @description Only this level */
+        level?: string | null;
+        /** @description Only this office */
+        office_location?: string | null;
       };
       header?: never;
       path?: never;
@@ -5304,9 +7223,9 @@ export interface operations {
   get_employee_days_api_reports_employees__employee_code__days_get: {
     parameters: {
       query?: {
-        /** @description Period start, defaults to last full week */
+        /** @description Period start, defaults to last full month */
         date_from?: string | null;
-        /** @description Period end, defaults to last full week */
+        /** @description Period end, defaults to last full month */
         date_to?: string | null;
         /** @description Saved report id, overrides the dates */
         report_id?: string | null;
@@ -5388,14 +7307,12 @@ export interface operations {
   get_manager_compliance_api_reports_managers_get: {
     parameters: {
       query?: {
-        /** @description Period start, defaults to last full week */
+        /** @description Period start, defaults to last full month */
         date_from?: string | null;
-        /** @description Period end, defaults to last full week */
+        /** @description Period end, defaults to last full month */
         date_to?: string | null;
         /** @description Saved report id, overrides the dates */
         report_id?: string | null;
-        /** @description Only this L1 manager's team */
-        manager_name?: string | null;
         /** @description Partial match on manager */
         search?: string | null;
         /** @description Column to sort on */
@@ -5406,6 +7323,20 @@ export interface operations {
         limit?: number;
         /** @description Rows to skip */
         offset?: number;
+        /** @description Only this L1 manager's team */
+        manager_name?: string | null;
+        /** @description Only this leader */
+        leader?: string | null;
+        /** @description Only this department */
+        department?: string | null;
+        /** @description Only this category */
+        category?: string | null;
+        /** @description Only this business unit */
+        business_unit?: string | null;
+        /** @description Only this level */
+        level?: string | null;
+        /** @description Only this office */
+        office_location?: string | null;
       };
       header?: never;
       path?: never;
@@ -5447,6 +7378,414 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  get_monthly_trend_api_reports_monthly_trend_get: {
+    parameters: {
+      query?: {
+        /** @description How many months to show */
+        months?: number;
+        /** @description Last day, defaults to last full month end */
+        date_to?: string | null;
+        /** @description Only this L1 manager's team */
+        manager_name?: string | null;
+        /** @description Only this leader */
+        leader?: string | null;
+        /** @description Only this department */
+        department?: string | null;
+        /** @description Only this category */
+        category?: string | null;
+        /** @description Only this business unit */
+        business_unit?: string | null;
+        /** @description Only this level */
+        level?: string | null;
+        /** @description Only this office */
+        office_location?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Monthly trend returned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MonthlyTrendResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  get_filter_options_api_reports_filter_options_get: {
+    parameters: {
+      query?: {
+        /** @description Period start, defaults to last full month */
+        date_from?: string | null;
+        /** @description Period end, defaults to last full month */
+        date_to?: string | null;
+        /** @description Saved report id, overrides the dates */
+        report_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Filter values returned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReportFilterOptionsResponse"];
+        };
+      };
+      /** @description Bad period, period longer than allowed, or no roster covers the start */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BadRequestResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Saved report not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  get_data_errors_api_reports_data_errors_get: {
+    parameters: {
+      query?: {
+        /** @description Period start, defaults to last full month */
+        date_from?: string | null;
+        /** @description Period end, defaults to last full month */
+        date_to?: string | null;
+        /** @description Saved report id, overrides the dates */
+        report_id?: string | null;
+        /** @description Rows per page */
+        limit?: number;
+        /** @description Rows to skip */
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Data errors returned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DataErrorListResponse"];
+        };
+      };
+      /** @description Bad period, period longer than allowed, or no roster covers the start */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BadRequestResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Saved report not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  post_manager_packs_api_reports__report_id__manager_packs_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Zip with one Excel file per manager */
+      200: {
+        headers: {
+          /** @description Attachment header with the download file name */
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/zip": string;
+        };
+      };
+      /** @description Bad UUID or nobody has an exception */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BadRequestResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Saved report not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  post_action_import_api_reports__report_id__actions_import_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_post_action_import_api_reports__report_id__actions_import_post"];
+      };
+    };
+    responses: {
+      /** @description Actions saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ActionImportResponse"];
+        };
+      };
+      /** @description Bad UUID or an unreadable file */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BadRequestResponse"];
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description Saved report not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description A file is over the import limit */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PayloadTooLargeResponse"];
         };
       };
       /** @description Request validation failed */

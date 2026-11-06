@@ -1,6 +1,8 @@
+import io
 from datetime import date, datetime, time
 
 import pytest
+from openpyxl import Workbook
 
 from app.common.spreadsheet import (
     CSV_CONTENT_TYPE,
@@ -18,6 +20,7 @@ from app.common.spreadsheet import (
     parse_date,
     parse_timestamp,
     read_rows,
+    read_sheets,
     whole_seconds,
 )
 from app.error import BadRequestException
@@ -82,6 +85,23 @@ class TestReadRows:
         rows = read_rows(xlsx_bytes([["a", "b"], [1, 2]]), XLSX_CONTENT_TYPE)
 
         assert rows == [("a", "b"), (1, 2)]
+
+    def test_read_rows_ignores_later_sheets_and_read_sheets_returns_them_all(self) -> None:
+        workbook = Workbook()
+        workbook.active.title = "Team A"
+        workbook.active.append(["a"])
+        workbook.create_sheet("Team B").append(["b"])
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+
+        assert read_rows(buffer.getvalue(), XLSX_CONTENT_TYPE) == [("a",)]
+        assert read_sheets(buffer.getvalue(), XLSX_CONTENT_TYPE) == [
+            ("Team A", [("a",)]),
+            ("Team B", [("b",)]),
+        ]
+
+    def test_csv_is_one_sheet_with_no_name(self) -> None:
+        assert read_sheets(b"a,b\n", CSV_CONTENT_TYPE) == [(None, [("a", "b")])]
 
     def test_reads_csv_with_bom(self) -> None:
         data = "﻿a,b\n1,2\n".encode()

@@ -201,11 +201,11 @@ class Punch:
         # SQL
         query = """
             INSERT INTO punches (
-                employee_code, attendance_date, first_punch, last_punch, punch_import_id
+                employee_code, attendance_date, first_punch, last_punch, card_name, punch_import_id
             )
-            SELECT i.employee_code, i.attendance_date, i.first_punch, i.last_punch, $5
-            FROM unnest($1::text[], $2::date[], $3::timestamp[], $4::timestamp[])
-                AS i(employee_code, attendance_date, first_punch, last_punch)
+            SELECT i.employee_code, i.attendance_date, i.first_punch, i.last_punch, i.card_name, $5
+            FROM unnest($1::text[], $2::date[], $3::timestamp[], $4::timestamp[], $6::text[])
+                AS i(employee_code, attendance_date, first_punch, last_punch, card_name)
             ON CONFLICT (employee_code, attendance_date) DO NOTHING
         """
         status = await connection.execute(
@@ -215,6 +215,7 @@ class Punch:
             [record.first_punch for record in records],
             [record.last_punch for record in records],
             punch_import_id,
+            [record.card_name for record in records],
         )
         return int(status.split()[-1])
 
@@ -227,12 +228,14 @@ class Punch:
     ) -> int:
         if not records:
             return 0
+        # SQL
         query = """
             UPDATE punches p
             SET first_punch = i.first_punch, last_punch = i.last_punch,
+                card_name = COALESCE(i.card_name, p.card_name),
                 punch_import_id = $5, updated_at = clock_timestamp()
-            FROM unnest($1::text[], $2::date[], $3::timestamp[], $4::timestamp[])
-                AS i(employee_code, attendance_date, first_punch, last_punch)
+            FROM unnest($1::text[], $2::date[], $3::timestamp[], $4::timestamp[], $6::text[])
+                AS i(employee_code, attendance_date, first_punch, last_punch, card_name)
             WHERE p.employee_code = i.employee_code AND p.attendance_date = i.attendance_date
         """
         status = await connection.execute(
@@ -242,8 +245,30 @@ class Punch:
             [record.first_punch for record in records],
             [record.last_punch for record in records],
             punch_import_id,
+            [record.card_name for record in records],
         )
         return int(status.split()[-1])
+
+    @classmethod
+    async def roster_without_punches(cls, records: list[PunchRecord]) -> list[asyncpg.Record]:
+        if not records:
+            return []
+        effective = EFFECTIVE_ROSTER_CTE.format(source="s")
+        # SQL
+        query = f"""
+            WITH s AS (SELECT unnest($1::date[]) AS attendance_date),
+            {effective}
+            SELECT DISTINCT ON (r.employee_code) r.employee_code, r.employee_name
+            FROM roster_employees r
+            WHERE r.roster_version_id IN (SELECT roster_version_id FROM effective)
+              AND r.employee_code <> ALL($2::text[])
+            ORDER BY r.employee_code
+        """
+        return await execute_query(
+            query,
+            [record.attendance_date for record in records],
+            [record.employee_code for record in records],
+        )
 
     @classmethod
     async def off_roster_days(cls, records: list[PunchRecord]) -> set[tuple[str, date]]:
@@ -333,10 +358,10 @@ class Punch:
             WITH s AS (SELECT * FROM punches {filters.where()}),
             {effective},
             off_roster AS (
-                SELECT s.employee_code, s.attendance_date FROM s
+                SELECT s.employee_code, s.attendance_date, s.card_name FROM s
                 {OFF_ROSTER_JOIN}
             )
-            SELECT employee_code, count(*) AS days,
+            SELECT employee_code, max(card_name) AS card_name, count(*) AS days,
                    min(attendance_date) AS first_date, max(attendance_date) AS last_date
             FROM off_roster
             {code_filter}
@@ -355,6 +380,18 @@ class Punch:
         """
         rows = await execute_query(query, date_from, date_to)
         return {(row["employee_code"], row["attendance_date"]) for row in rows}
+
+    @classmethod
+    async def card_names_between(cls, date_from: date, date_to: date) -> dict[str, str]:
+        # SQL
+        query = """
+            SELECT employee_code, max(card_name) AS card_name
+            FROM punches
+            WHERE attendance_date BETWEEN $1 AND $2 AND card_name IS NOT NULL
+            GROUP BY employee_code
+        """
+        rows = await execute_query(query, date_from, date_to)
+        return {row["employee_code"]: row["card_name"] for row in rows}
 
     @classmethod
     async def times_between(

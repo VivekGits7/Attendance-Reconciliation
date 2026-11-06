@@ -21,18 +21,12 @@ export function display(value: unknown): string {
     return new Date(value).toLocaleString();
   return String(value);
 }
-export function lastWeek() {
+export function lastMonth() {
   const today = new Date();
-  const monday = new Date(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate() - ((today.getDay() + 6) % 7),
-  );
-  const from = new Date(monday);
-  from.setDate(from.getDate() - 7);
-  const to = new Date(monday);
-  to.setDate(to.getDate() - 1);
   const date = (value: Date) =>
     `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-  return { date_from: date(from), date_to: date(to) };
+  return {
+    date_from: date(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+    date_to: date(new Date(today.getFullYear(), today.getMonth(), 0)),
+  };
 }

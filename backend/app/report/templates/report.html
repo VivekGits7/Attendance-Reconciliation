@@ -1,263 +1,190 @@
-{%- macro icon(name, size=18) -%}
-<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-{%- if name == "gauge" -%}<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>
-{%- elif name == "calendar" -%}<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M17 14h-6"/><path d="M13 18H7"/>
-{%- elif name == "user-check" -%}<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/>
-{%- elif name == "user-x" -%}<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/>
-{%- elif name == "trophy" -%}<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
-{%- elif name == "alert" -%}<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>
-{%- endif -%}
-</svg>
-{%- endmacro -%}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>{{ title }}</title>
 <style>
-  @page { size: A4 landscape; margin: 12mm 12mm 14mm; }
+  @page { size: A4 landscape; margin: 10mm 10mm 13mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
     --background: #f7f8fb; --surface: #ffffff; --foreground: #262a3d; --muted: #f0f1f7;
     --muted-foreground: #667085; --border: #e4e6ee; --primary: #6256bd; --lavender: #eeecf8;
-    --lavender-strong: #e5e1f5; --green: #388568; --green-soft: #eef8f2; --amber: #a66b1d;
-    --amber-soft: #fdf5e8; --red: #b42318; --red-soft: #fdeeee; --header-bg: #1f3a6b;
+    --green: #388568; --amber: #a66b1d; --amber-soft: #fdf5e8; --amber-ink: #855208;
+    --red: #b42318; --red-soft: #fdeeee; --blue: #1b6186; --blue-soft: #e6f2f9;
   }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     font-family: "IBM Plex Sans", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
-    font-size: 11px; color: var(--foreground); background: var(--surface); line-height: 1.45;
+    font-size: 11px; line-height: 1.4; color: var(--foreground); background: var(--surface);
   }
-  .masthead {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    padding: 14px 20px; border-radius: 12px; background: var(--header-bg); color: #fff;
-  }
-  .brand { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
-  .brand small { margin-left: 10px; padding-left: 10px; border-left: 1px solid #ffffff40; font-size: 11px; font-weight: 400; color: #ffffffb3; }
-  .masthead-meta { text-align: right; font-size: 10px; color: #ffffffcc; }
-  .masthead-meta strong { display: block; font-size: 12px; color: #fff; }
-  .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 18px 2px 12px; }
-  .eyebrow { font-size: 9px; font-weight: 600; letter-spacing: 1.6px; color: var(--primary); }
-  h1 { margin-top: 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.4px; }
-  .period { margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
-  .state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--lavender); color: var(--primary); font-size: 10px; font-weight: 600; white-space: nowrap; }
-  .state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 14px; }
-  .chip { padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 9.5px; }
-  .chip b { color: var(--foreground); font-weight: 600; }
-  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-  .metric { padding: 12px 14px 13px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
-  .metric.purple { background: var(--lavender); border-color: var(--lavender-strong); }
-  .metric-label { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; font-weight: 500; color: var(--muted-foreground); }
-  .metric-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--muted); color: var(--muted-foreground); }
-  .metric.purple .metric-icon { background: #6256bd17; color: var(--primary); }
-  .metric.green .metric-icon { background: var(--green-soft); color: var(--green); }
-  .metric.amber .metric-icon { background: var(--amber-soft); color: var(--amber); }
-  .metric-number { display: block; margin-top: 6px; font-size: 26px; font-weight: 500; letter-spacing: -0.8px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .metric.purple .metric-number { color: var(--primary); }
-  .metric p { margin-top: 5px; font-size: 9.5px; color: var(--muted-foreground); }
-  .panel { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-  .panel-heading { padding: 10px 16px; border-bottom: 1px solid var(--border); }
-  .panel-heading h2 { font-size: 13px; font-weight: 600; }
-  .panel-heading p { font-size: 10px; color: var(--muted-foreground); }
-  .panel-body { padding: 12px 16px 14px; }
-  .bar-heading { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted-foreground); }
-  .bar-heading strong { color: var(--foreground); }
-  .legend { display: flex; gap: 14px; }
-  .dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; }
-  .bar { display: flex; height: 7px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: #e8c27f; }
-  .bar span { background: #6fb391; }
-  .rankings { break-inside: avoid; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
-  .ranking { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
-  .ranking.top { --tint: var(--green-soft); --line: #b9d9c9; --ink: var(--green); }
-  .ranking.bottom { --tint: var(--red-soft); --line: #ecc1bd; --ink: var(--red); }
-  .ranking h3 { display: flex; align-items: center; gap: 7px; padding: 8px 12px; background: var(--tint); border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 600; }
-  .ranking h3 svg { color: var(--ink); }
-  .ranking ol { list-style: none; }
-  .ranking li { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid #e4e6eea6; }
-  .ranking li:last-child { border-bottom: none; }
-  .rank-number { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--muted); color: var(--muted-foreground); font-size: 9px; }
-  .ranking strong { display: block; font-size: 10.5px; font-weight: 500; }
-  .ranking small { display: block; font-size: 9px; color: var(--muted-foreground); }
-  .rank-percent { margin-left: auto; font-size: 10.5px; font-weight: 500; color: var(--ink); }
-  .empty { padding: 14px 12px; color: var(--muted-foreground); font-size: 10px; }
-  .trend { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); break-inside: avoid; }
-  .trend h3 { font-size: 11.5px; font-weight: 600; }
-  .trend h3 span { margin-left: 8px; font-size: 9.5px; font-weight: 400; color: var(--muted-foreground); }
-  .trend svg { display: block; width: 100%; height: auto; margin-top: 6px; }
-  .section { margin-top: 12px; break-before: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 10px; }
+
+  .masthead { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .brand { font-size: 15px; font-weight: 600; letter-spacing: -0.3px; color: var(--primary); }
+  .brand-sub { padding-left: 14px; border-left: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; }
+  .masthead-meta { margin-left: auto; text-align: right; font-size: 11px; color: var(--muted-foreground); }
+  .masthead-meta strong { display: block; font-size: 11px; color: var(--foreground); }
+
+  .title-row { display: flex; align-items: baseline; gap: 10px; margin: 12px 2px 6px; }
+  h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.3px; }
+  .scope { color: var(--muted-foreground); font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 2px 10px; }
+  .chip { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted-foreground); font-size: 11px; }
+
+  .filters { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 14px; margin-bottom: 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); break-inside: avoid; }
+  .filters dt { font-size: 11px; color: var(--muted-foreground); }
+  .filters dd { font-size: 11px; font-weight: 500; overflow-wrap: anywhere; }
+  .kpi-strip { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .kpi { padding: 7px 12px; border-left: 1px solid var(--border); }
+  .kpi:first-child { border-left: 0; }
+  .kpi dt { font-size: 11px; color: var(--muted-foreground); }
+  .kpi dd { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .panels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; break-inside: avoid; }
+  .card { padding: 9px 12px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .card-head h3 { font-size: 11px; font-weight: 600; }
+  .card-head span, .muted { font-size: 11px; color: var(--muted-foreground); }
+  .bars { display: grid; gap: 1px; list-style: none; }
+  .bars li { display: grid; grid-template-columns: 96px 1fr 38px; align-items: center; gap: 7px; min-height: 19px; font-size: 11px; }
+  .bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .track { height: 6px; }
+  .track span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--bar, var(--primary)); }
+  .value { text-align: right; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .bars .rostered_absent { --bar: #dd9c97; }
+  .bars .low_compliance { --bar: var(--amber); }
+  .bars .repeat { --bar: var(--red); }
+  .bars .unrostered_presence { --bar: var(--blue); }
+  .bars .roster_gap { --bar: var(--muted-foreground); }
+  .bars .remark_review { --bar: var(--primary); }
+  .trend { display: block; width: 100%; height: auto; }
+
+  .panel { margin-top: 10px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .panel-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .panel-head h2 { font-size: 12px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
   thead { display: table-header-group; }
-  th { padding: 7px 10px; background: var(--muted); color: var(--muted-foreground); font-size: 9px; font-weight: 500; text-align: left; white-space: nowrap; }
-  td { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { padding: 5px 10px; background: var(--muted); color: var(--muted-foreground); font-size: 11px; font-weight: 500; text-align: left; white-space: nowrap; }
+  td { padding: 4px 10px; border-top: 1px solid var(--border); vertical-align: middle; }
   tr { break-inside: avoid; }
-  .num { font-variant-numeric: tabular-nums; }
-  .name strong { display: block; font-weight: 500; }
-  .name small { color: var(--muted-foreground); font-size: 9px; }
-  .denominator { color: var(--muted-foreground); font-size: 9px; }
-  .compliance { font-size: 9.5px; font-weight: 500; }
-  .compliance.complete { color: var(--green); }
-  .meter { display: block; width: 52px; height: 3px; margin-top: 3px; border-radius: 999px; background: var(--muted); overflow: hidden; }
-  .meter span { display: block; height: 100%; background: var(--primary); }
-  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 9.5px; font-weight: 500; white-space: nowrap; }
-  .badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-  .badge.good { background: #d1fae5; color: #064e3b; }
-  .badge.warning { background: #fef3c7; color: #78350f; }
-  .badge.neutral { background: var(--muted); color: var(--muted-foreground); }
-  .review { font-size: 9.5px; color: var(--muted-foreground); }
-  .review.done { color: var(--green); font-weight: 500; }
-  .note { display: block; max-width: 220px; color: var(--muted-foreground); font-size: 9px; }
-  .footnote { margin-top: 10px; color: var(--muted-foreground); font-size: 9px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .person strong { display: block; font-weight: 500; line-height: 1.25; }
+  .person small { font-size: 11px; color: var(--muted-foreground); }
+  .strong { font-weight: 600; }
+  .meter { display: block; width: 54px; height: 3px; margin-top: 2px; border-radius: 999px; background: var(--muted); }
+  .meter span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+  .tags { display: flex; flex-wrap: wrap; gap: 3px; }
+  .tag { padding: 0 5px; border-radius: 3px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .tag.rostered_absent { background: var(--red-soft); color: var(--red); }
+  .tag.low_compliance { background: var(--amber-soft); color: var(--amber-ink); }
+  .tag.repeat { background: var(--red); color: #fff; }
+  .tag.unrostered_presence { background: var(--blue-soft); color: var(--blue); }
+  .tag.roster_gap { background: var(--muted); color: var(--muted-foreground); }
+  .tag.remark_review { background: var(--lavender); color: var(--primary); }
+  .open { color: var(--amber-ink); font-weight: 500; }
+  .done { color: var(--green); font-weight: 500; }
+  .none { color: var(--muted-foreground); }
+  .empty { padding: 12px; color: var(--muted-foreground); }
+  .footnote { margin-top: 8px; color: var(--muted-foreground); font-size: 10px; }
 </style>
 </head>
 <body>
   <header class="masthead">
-    <div class="brand">TCG Digital<small>Attendance report</small></div>
-    <div class="masthead-meta">
-      <strong>{{ period_text }}</strong>
-      Generated {{ generated_text }}
-    </div>
+    <span class="brand">TCG Digital</span>
+    <span class="brand-sub">Attendance report</span>
+    <div class="masthead-meta"><strong>{{ period_text }}</strong>Generated {{ generated_text }}</div>
   </header>
 
   <div class="title-row">
-    <div>
-      <div class="eyebrow">PEOPLE OPERATIONS / ATTENDANCE</div>
-      <h1>{{ title }}</h1>
-      <div class="period">{{ manager_text }} · {{ employees_total }} employees on the roster for this period</div>
-    </div>
-    <span class="state">{{ state_text }}</span>
+    <h1>{{ title }}</h1>
+    <span class="scope">Non-compliance · {{ state_text }} · {{ manager_text }}</span>
   </div>
-
-  <div class="filters">
-    {%- for item in filters %}<span class="chip">{{ item }}</span>{% endfor -%}
-    {%- if holidays %}<span class="chip"><b>Holidays</b> {{ holidays }}</span>{% endif -%}
-  </div>
-
-  <section class="metrics">
-    {%- for metric in metrics %}
-    <article class="metric {{ metric.tone }}">
-      <div class="metric-label">{{ metric.label }}<span class="metric-icon">{{ icon(metric.icon, 15) }}</span></div>
-      <strong class="metric-number">{{ metric.value }}</strong>
-      <p>{{ metric.hint }}</p>
-    </article>
+  {%- if selections %}
+  <dl class="filters" aria-label="Filters and selections on screen">
+    {%- for label, value in selections %}
+    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
     {%- endfor %}
-  </section>
+  </dl>
+  {%- else %}
+  <div class="chips">{% for item in filters %}<span class="chip">{{ item }}</span>{% endfor %}</div>
+  {%- endif %}
+
+  <dl class="kpi-strip">
+    {%- for label, value in kpis %}
+    <div class="kpi"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {%- endfor %}
+  </dl>
+
+  <div class="panels">
+    <section class="card">
+      <div class="card-head"><h3>Exceptions</h3><span>Count</span></div>
+      <ol class="bars">
+        {%- for item in exceptions %}
+        <li class="{{ item.key }}"><span class="name">{{ item.label }}</span><span class="track"><span style="width: {{ item.share }}%"></span></span><span class="value">{{ item.count }}</span></li>
+        {%- endfor %}
+      </ol>
+    </section>
+    <section class="card">
+      <div class="card-head"><h3>Compliance by manager</h3><span>Lowest first</span></div>
+      {%- if lowest %}
+      <ol class="bars">
+        {%- for item in lowest %}
+        <li><span class="name">{{ item.name }}</span><span class="track"><span style="width: {{ item.share }}%"></span></span><span class="value">{{ item.compliance }}</span></li>
+        {%- endfor %}
+      </ol>
+      {%- else %}<p class="muted">No manager has rostered days here.</p>{% endif %}
+    </section>
+    <section class="card">
+      <div class="card-head"><h3>Compliance trend</h3><span>{{ trend_text }}</span></div>
+      {%- if trend %}
+      <svg class="trend" viewBox="0 0 {{ trend.width }} {{ trend.height }}" role="img" aria-label="Weekly compliance">
+        {%- for tick in trend.ticks %}
+        <line x1="{{ trend.left }}" x2="{{ trend.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" stroke="#e4e6ee" stroke-width="1"/>
+        <text x="{{ trend.left - 6 }}" y="{{ tick.y }}" text-anchor="end" dominant-baseline="middle" font-size="11" fill="#667085">{{ tick.label }}</text>
+        {%- endfor %}
+        {%- for path in trend.lines %}<path d="{{ path }}" fill="none" stroke="#6256bd" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>{% endfor %}
+        {%- for point in trend.points if point.y is not none %}<circle cx="{{ point.x }}" cy="{{ point.y }}" r="3.5" fill="#6256bd" stroke="#fff" stroke-width="1.5"/>{% endfor %}
+        {%- if trend.last %}<text x="{{ trend.last.x + 7 }}" y="{{ trend.last.y }}" dominant-baseline="middle" font-size="11" font-weight="600" fill="#262a3d">{{ trend.last.value|replace(".0%", "%") }}</text>{% endif %}
+        <text x="{{ trend.points[0].x }}" y="{{ trend.height - 6 }}" font-size="11" fill="#667085">{{ trend.points[0].short }}</text>
+        <text x="{{ trend.points[-1].x }}" y="{{ trend.height - 6 }}" text-anchor="end" font-size="11" fill="#667085">{{ trend.points[-1].short }}</text>
+      </svg>
+      {%- else %}<p class="muted">A trend needs at least two points with rostered days.</p>{% endif %}
+    </section>
+  </div>
 
   <section class="panel">
-    <div class="panel-heading">
-      <h2>Compliance at a glance</h2>
-      <p>A clear view of office attendance across the team.</p>
-    </div>
-    <div class="panel-body">
-      <div class="bar-heading">
-        <span><strong>{{ compliance_text }}</strong> of expected days recorded</span>
-        <span class="legend">
-          <span><i class="dot" style="background:#6fb391"></i>{{ present_days }} present</span>
-          <span><i class="dot" style="background:#e8c27f"></i>{{ absent_days }} absent</span>
-        </span>
-      </div>
-      <div class="bar"><span style="width: {{ present_share }}%"></span></div>
-
-      <div class="rankings">
-        {%- for block in rankings %}
-        <div class="ranking {{ block.tone }}">
-          <h3>{{ icon(block.icon, 14) }}{{ block.title }}</h3>
-          {%- if block.people %}
-          <ol>
-            {%- for item in block.people %}
-            <li>
-              <span class="rank-number">{{ "%02d" % loop.index }}</span>
-              <div><strong>{{ item.name }}</strong><small>{{ item.code }} · {{ item.present }} / {{ item.expected }} days</small></div>
-              <span class="rank-percent">{{ item.compliance }}</span>
-            </li>
-            {%- endfor %}
-          </ol>
-          {%- else %}
-          <div class="empty">Rankings appear when employees have expected office days.</div>
-          {%- endif %}
-        </div>
-        {%- endfor %}
-      </div>
-
-      {%- if trend %}
-      <div class="trend">
-        <h3>Weekly attendance trend<span>Share of expected office days with a recorded punch</span></h3>
-        <svg viewBox="0 0 {{ trend.width }} {{ trend.height }}" role="img" aria-label="Weekly compliance">
-          {%- for tick in trend.ticks %}
-          <line x1="{{ trend.left }}" x2="{{ trend.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" stroke="#e4e6ee" stroke-width="1"/>
-          <text x="{{ trend.left - 8 }}" y="{{ tick.y }}" text-anchor="end" dominant-baseline="middle" font-size="10" fill="#667085">{{ tick.label }}</text>
-          {%- endfor %}
-          {%- for path in trend.areas %}<path d="{{ path }}" fill="#6256bd" fill-opacity="0.1"/>{% endfor %}
-          {%- for path in trend.lines %}<path d="{{ path }}" fill="none" stroke="#6256bd" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>{% endfor %}
-          {%- for point in trend.points %}
-          {%- if point.y is not none %}
-          <circle cx="{{ point.x }}" cy="{{ point.y }}" r="4" fill="#6256bd" stroke="#fff" stroke-width="2"/>
-          <text x="{{ point.x }}" y="{{ point.y - 10 }}" text-anchor="middle" font-size="10" font-weight="600" fill="#262a3d">{{ point.value }}</text>
-          {%- endif %}
-          <text x="{{ point.x }}" y="{{ trend.height - 6 }}" text-anchor="{{ point.anchor }}" font-size="10" fill="#667085">{{ point.label }}</text>
-          {%- endfor %}
-        </svg>
-      </div>
-      {%- endif %}
-    </div>
-  </section>
-
-  <section class="panel section">
-    <div class="panel-heading">
-      <h2>Employee attendance · {{ employees|length }}</h2>
-      <p>Every scheduled day, matched against access-card records. Any valid punch counts as present.</p>
-    </div>
+    <div class="panel-head"><h2>Employees · {{ employees|length }}</h2><span class="muted">Follows the table view on screen</span></div>
     {%- if employees %}
     <table>
-      <thead>
-        <tr>
-          <th>Employee</th><th>Reporting manager</th><th>Expected days</th><th>Present days</th>
-          <th>Compliance</th><th>Attendance finding</th>{% if saved %}<th>HR review</th>{% endif %}
-        </tr>
-      </thead>
+      <thead><tr><th>Employee</th><th>Manager</th><th class="num">Rostered</th><th class="num">Absent</th><th class="num">Excused</th><th>Compliance</th><th>Exceptions</th><th>Status</th></tr></thead>
       <tbody>
         {%- for row in employees %}
         <tr>
-          <td class="name"><strong>{{ row.name }}</strong><small>{{ row.code }}</small></td>
+          <td class="person"><strong>{{ row.name }}</strong><small>{{ row.code }}</small></td>
           <td>{{ row.manager }}</td>
-          <td class="num">{{ row.expected }}</td>
-          <td class="num">{{ row.present }}<span class="denominator"> / {{ row.expected }}</span></td>
-          <td>
-            <span class="compliance{% if row.complete %} complete{% endif %}">{{ row.compliance }}</span>
-            {%- if row.meter is not none %}<span class="meter"><span style="width: {{ row.meter }}%"></span></span>{% endif %}
-          </td>
-          <td><span class="badge {{ row.tone }}">{{ row.finding }}</span></td>
-          {%- if saved %}
-          <td>
-            <span class="review{% if row.reviewed %} done{% endif %}">{{ "Reviewed" if row.reviewed else "Not reviewed" }}</span>
-            {%- if row.note %}<span class="note">{{ row.note }}</span>{% endif %}
-          </td>
-          {%- endif %}
+          <td class="num">{{ row.rostered }}</td>
+          <td class="num strong">{{ row.absent }}</td>
+          <td class="num">{{ row.excused }}</td>
+          <td>{{ row.compliance }}{% if row.meter is not none %}<span class="meter"><span style="width: {{ row.meter }}%"></span></span>{% endif %}</td>
+          <td>{% if row.tags %}<span class="tags">{% for tag in row.tags %}<span class="tag {{ tag.key }}">{{ tag.label }}</span>{% endfor %}</span>{% else %}<span class="none">None</span>{% endif %}</td>
+          <td class="{{ row.tone }}">{{ row.status }}</td>
         </tr>
         {%- endfor %}
       </tbody>
     </table>
-    {%- else %}
-    <div class="empty">No employees match these filters.</div>
-    {%- endif %}
+    {%- else %}<p class="empty">Nobody matches this view.</p>{% endif %}
   </section>
 
   {%- if managers %}
-  <section class="panel section">
-    <div class="panel-heading">
-      <h2>Reporting manager compliance</h2>
-      <p>Each manager's team for the same period. Equal percentages share a rank.</p>
-    </div>
+  <section class="panel">
+    <div class="panel-head"><h2>Compliance by manager</h2><span class="muted">Every team, lowest first</span></div>
     <table>
-      <thead>
-        <tr><th>Rank</th><th>Reporting manager</th><th>Employees</th><th>Expected days</th><th>Present days</th><th>Absent days</th><th>Compliance</th><th>Need attention</th></tr>
-      </thead>
+      <thead><tr><th>Manager</th><th class="num">People</th><th class="num">Rostered</th><th class="num">Present</th><th class="num">Absent</th><th>Compliance</th></tr></thead>
       <tbody>
         {%- for row in managers %}
         <tr>
-          <td class="num">{{ row.rank }}</td><td>{{ row.name }}</td><td class="num">{{ row.employees }}</td>
-          <td class="num">{{ row.expected }}</td><td class="num">{{ row.present }}</td><td class="num">{{ row.absent }}</td>
-          <td class="num">{{ row.compliance }}</td><td class="num">{{ row.attention }}</td>
+          <td>{{ row.name }}</td><td class="num">{{ row.employees }}</td><td class="num">{{ row.expected }}</td>
+          <td class="num">{{ row.present }}</td><td class="num strong">{{ row.absent }}</td>
+          <td>{{ row.compliance }}<span class="meter"><span style="width: {{ row.share }}%"></span></span></td>
         </tr>
         {%- endfor %}
       </tbody>
@@ -265,6 +192,35 @@
   </section>
   {%- endif %}
 
-  <p class="footnote">Weekends and holidays are excluded. Employees without expected days are not ranked. Day-by-day punches for every employee are in the Excel and CSV exports.</p>
+  {%- if remarks %}
+  <section class="panel">
+    <div class="panel-head"><h2>HR review · Remarks</h2><span class="muted">How each roster remark was read</span></div>
+    <table>
+      <thead><tr><th>Employee</th><th>Manager</th><th>Remark</th><th>Read as</th><th>Keyword</th><th class="num">Days excused</th><th>Status</th></tr></thead>
+      <tbody>
+        {%- for row in remarks %}
+        <tr>
+          <td class="person"><strong>{{ row.name }}</strong><small>{{ row.code }}</small></td>
+          <td>{{ row.manager }}</td><td>{{ row.remark }}</td><td>{{ row.read_as }}</td><td>{{ row.keyword }}</td>
+          <td class="num">{{ row.excused }}</td>
+          <td class="{{ 'open' if row.open else 'none' }}">{{ row.status }}</td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </section>
+  {%- endif %}
+
+  {%- if holidays %}
+  <section class="panel">
+    <div class="panel-head"><h2>Holidays</h2><span class="muted">Left out of rostered days</span></div>
+    <table>
+      <thead><tr><th>Date</th><th>Holiday</th></tr></thead>
+      <tbody>{% for day, name in holidays %}<tr><td>{{ day }}</td><td>{{ name }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {%- endif %}
+
+  <p class="footnote">Weekends and holidays are left out. Day-by-day records for every employee are in the Excel and CSV exports.</p>
 </body>
 </html>

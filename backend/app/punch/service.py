@@ -20,6 +20,7 @@ from app.punch.schemas import (
     PunchImportListItem,
     PunchItem,
     PunchPreviewData,
+    RosterWithoutSwipesItem,
     UnmatchedItem,
     UnmatchedPreviewItem,
 )
@@ -93,6 +94,12 @@ async def preview_punches(file: UploadFile) -> PunchPreviewData:
                 employee_code=code, card_name=parsed.card_names.get(code), days=days
             )
             for code, days in sorted(unmatched_days.items())
+        ],
+        roster_without_swipes=[
+            RosterWithoutSwipesItem(
+                employee_code=row["employee_code"], employee_name=row["employee_name"]
+            )
+            for row in await Punch.roster_without_punches(parsed.records)
         ],
     )
 
@@ -269,6 +276,7 @@ async def list_unmatched(
     return [
         UnmatchedItem(
             employee_code=row["employee_code"],
+            card_name=row["card_name"],
             days=int(row["days"]),
             first_date=row["first_date"],
             last_date=row["last_date"],
@@ -279,6 +287,10 @@ async def list_unmatched(
 
 async def punch_days_between(date_from: date, date_to: date) -> set[tuple[str, date]]:
     return await Punch.days_between(date_from, date_to)
+
+
+async def card_names_between(date_from: date, date_to: date) -> dict[str, str]:
+    return await Punch.card_names_between(date_from, date_to)
 
 
 async def punch_times_between(

@@ -1,1 +1,1 @@
-"""Attendance API application package."""
+"""Attendance Reconciliation API application package."""

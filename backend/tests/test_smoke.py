@@ -33,7 +33,7 @@ async def test_root_returns_app_name(client: httpx.AsyncClient) -> None:
     response = await client.get("/")
 
     assert response.status_code == 200
-    assert response.json()["data"]["app_name"] == "Attendance API Test"
+    assert response.json()["data"]["app_name"] == "Attendance Reconciliation API Test"
 
 
 async def test_db_connection_points_at_test_database(db_conn: asyncpg.Connection) -> None:

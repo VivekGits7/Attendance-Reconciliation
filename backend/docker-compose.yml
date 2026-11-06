@@ -1,17 +1,17 @@
 services:
-  attendance-api:
+  attendance-reconciliation-api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: attendance-api
+    container_name: attendance-reconciliation-api
     env_file:
       - .env
     ports:
       - "8073:8073"
     networks:
-      - attendance-network
+      - attendance-reconciliation-network
     restart: unless-stopped
 
 networks:
-  attendance-network:
+  attendance-reconciliation-network:
     driver: bridge

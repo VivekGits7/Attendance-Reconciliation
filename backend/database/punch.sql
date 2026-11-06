@@ -23,11 +23,11 @@ CREATE TABLE IF NOT EXISTS punches (
     attendance_date DATE NOT NULL,
     first_punch TIMESTAMP,
     last_punch TIMESTAMP,
+    card_name VARCHAR(200),
     punch_import_id UUID NOT NULL REFERENCES punch_imports(punch_import_id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     UNIQUE (employee_code, attendance_date),
-    CHECK (first_punch IS NOT NULL OR last_punch IS NOT NULL),
     CHECK (COALESCE(first_punch, last_punch)::date = attendance_date),
     CHECK (first_punch IS NULL OR last_punch IS NULL OR last_punch >= first_punch)
 );

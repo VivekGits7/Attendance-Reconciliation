@@ -1,13 +1,29 @@
 import datetime as dt
 import uuid
+from typing import Annotated
 
+from fastapi import File, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.common.enums import SortOrder, Weekday
-from app.common.schemas import BaseResponse, PaginatedResponse
-from app.report.enums import DayStatus, ExportFormat, Finding, ReportEmployeeSortBy
+from app.common.schemas import BaseResponse, FileIssueData, PaginatedResponse
+from app.remark import RemarkCategory, RemarkReviewReason
+from app.report.enums import (
+    ActionStatus,
+    DayStatus,
+    ExceptionType,
+    ExportFormat,
+    ExportView,
+    Finding,
+    ReportEmployeeSortBy,
+    TrendView,
+)
 
 REPORT_ID_EXAMPLE = "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+
+ActionFiles = Annotated[
+    list[UploadFile], File(description="Filled manager packs, one or more xlsx or csv files")
+]
 
 
 class ReportPeriodData(BaseModel):
@@ -15,6 +31,17 @@ class ReportPeriodData(BaseModel):
     date_to: dt.date = Field(description="Period end", examples=["2026-09-07"])
     report_id: str | None = Field(description="Saved report id, null for live", examples=[None])
     label: str | None = Field(description="Saved report label", examples=[None])
+
+
+class ExceptionCountsData(BaseModel):
+    rostered_absent: int = Field(description="People with a missed rostered day", examples=[131])
+    unrostered_presence: int = Field(description="People who swiped off roster", examples=[80])
+    low_compliance: int = Field(description="People below the threshold", examples=[114])
+    repeat: int = Field(description="People with repeat absence", examples=[104])
+    roster_gap: int = Field(
+        description="On the roster with no swipes, plus swipes with no roster row", examples=[163]
+    )
+    remark_review: int = Field(description="Remarks HR needs to check", examples=[0])
 
 
 class ReportSummaryData(BaseModel):
@@ -28,6 +55,9 @@ class ReportSummaryData(BaseModel):
     absent_all_days: int = Field(description="Employees absent every expected day", examples=[30])
     not_scheduled: int = Field(description="Employees with no expected days", examples=[18])
     reviewed: int = Field(description="Employees marked reviewed, saved reports only", examples=[0])
+    exceptions: int = Field(description="Exception tags across these employees", examples=[96])
+    open_items: int = Field(description="Employees still waiting for an action", examples=[44])
+    exception_counts: ExceptionCountsData = Field(description="People per exception type")
 
 
 class RankedEmployeeData(BaseModel):
@@ -88,6 +118,16 @@ DASHBOARD_EXAMPLE = {
         "absent_all_days": 30,
         "not_scheduled": 18,
         "reviewed": 0,
+        "exceptions": 96,
+        "open_items": 44,
+        "exception_counts": {
+            "rostered_absent": 44,
+            "unrostered_presence": 8,
+            "low_compliance": 30,
+            "repeat": 10,
+            "roster_gap": 135,
+            "remark_review": 0,
+        },
     },
     "top": [
         {
@@ -151,6 +191,32 @@ class ReportEmployeeItem(BaseModel):
     finding: Finding = Field(description="Attendance finding", examples=["absent_all_days"])
     missed_dates: list[dt.date] = Field(description="Dates without a punch")
     review: ReviewData | None = Field(description="HR review, null on live reports")
+    exceptions: list[ExceptionType] = Field(
+        description="Exception tags", examples=[["rostered_absent", "low_compliance"]]
+    )
+    on_roster: bool = Field(description="False for swipes with no roster row", examples=[True])
+    swipe_days: int = Field(description="Days with a swipe in the period", examples=[0])
+    excused_days: int = Field(description="Rostered days excused by a remark", examples=[0])
+    unrostered_dates: list[dt.date] = Field(
+        description="Swipes on days not rostered", examples=[[]]
+    )
+    leader: str | None = Field(description="Leader", examples=["Leader One"])
+    department: str | None = Field(description="Department", examples=["Engineering"])
+    category: str | None = Field(description="Employee category", examples=["Delivery"])
+    business_unit: str | None = Field(description="Business unit", examples=["Digital"])
+    level: str | None = Field(description="Level or grade", examples=["L3"])
+    office_location: str | None = Field(description="Office", examples=["Kolkata Office"])
+    remark: str | None = Field(description="Remark written by HR", examples=["Leave"])
+    remark_category: RemarkCategory | None = Field(
+        description="How the remark was read", examples=["leave"]
+    )
+    remark_keyword: str | None = Field(description="Keyword that matched", examples=["leave"])
+    review_reason: RemarkReviewReason | None = Field(
+        description="Why HR needs to check the remark", examples=["undated_leave"]
+    )
+    action_taken: str | None = Field(description="Action from the manager", examples=[None])
+    action_remarks: str | None = Field(description="Remarks from the manager", examples=[None])
+    needs_action: bool = Field(description="Whether this is still an open item", examples=[True])
 
 
 class ReportEmployeeListResponse(PaginatedResponse):
@@ -173,6 +239,24 @@ class ReportEmployeeListResponse(PaginatedResponse):
                         "finding": "absent_all_days",
                         "missed_dates": ["2026-09-02"],
                         "review": {"reviewed": False, "note": "", "reviewed_at": None},
+                        "exceptions": ["rostered_absent", "low_compliance", "remark_review"],
+                        "on_roster": True,
+                        "swipe_days": 0,
+                        "excused_days": 0,
+                        "unrostered_dates": [],
+                        "leader": "Leader One",
+                        "department": "Engineering",
+                        "category": "Delivery",
+                        "business_unit": "Digital",
+                        "level": "L3",
+                        "office_location": "Kolkata Office",
+                        "remark": "Leave",
+                        "remark_category": "leave",
+                        "remark_keyword": "leave",
+                        "review_reason": "undated_leave",
+                        "action_taken": None,
+                        "action_remarks": None,
+                        "needs_action": True,
                     }
                 ],
                 "total": 173,
@@ -183,6 +267,13 @@ class ReportEmployeeListResponse(PaginatedResponse):
     )
 
 
+class DayExcuseData(BaseModel):
+    category: RemarkCategory = Field(description="Why the day is excused", examples=["leave"])
+    keyword: str | None = Field(description="Keyword that matched", examples=["leave"])
+    remark: str = Field(description="Remark written by HR", examples=["Leave: 3-5 Nov"])
+    overridden: bool = Field(description="Whether HR decided this by hand", examples=[False])
+
+
 class DayItem(BaseModel):
     date: dt.date = Field(description="Calendar date", examples=["2026-09-01"])
     weekday: Weekday = Field(description="Day of the week", examples=["tuesday"])
@@ -190,6 +281,7 @@ class DayItem(BaseModel):
     first_punch: dt.datetime | None = Field(description="First punch time")
     last_punch: dt.datetime | None = Field(description="Last punch time")
     holiday: str | None = Field(description="Holiday name when it is a holiday", examples=[None])
+    excuse: DayExcuseData | None = Field(description="Why this day is excused", examples=[None])
 
 
 class EmployeeDaysData(BaseModel):
@@ -225,6 +317,7 @@ class EmployeeDaysResponse(BaseResponse):
                             "first_punch": "2026-09-01T09:12:05",
                             "last_punch": "2026-09-01T18:30:44",
                             "holiday": None,
+                            "excuse": None,
                         },
                         {
                             "date": "2026-09-03",
@@ -233,7 +326,140 @@ class EmployeeDaysResponse(BaseResponse):
                             "first_punch": None,
                             "last_punch": None,
                             "holiday": None,
+                            "excuse": None,
                         },
+                    ],
+                },
+            }
+        }
+    )
+
+
+class MonthlyTrendPointData(BaseModel):
+    month: dt.date = Field(description="First day of the month", examples=["2026-09-01"])
+    expected_days: int = Field(description="Expected office days", examples=[1345])
+    present_days: int = Field(description="Expected days with a punch", examples=[607])
+    compliance: float | None = Field(description="Compliance percent", examples=[45.1])
+    change: float | None = Field(description="Points up or down on last month", examples=[-2.4])
+
+
+class MonthlyTrendResponse(BaseResponse):
+    data: list[MonthlyTrendPointData] = Field(description="Compliance per month, oldest first")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Monthly trend ready",
+                "data": [
+                    {
+                        "month": "2026-09-01",
+                        "expected_days": 1345,
+                        "present_days": 607,
+                        "compliance": 45.1,
+                        "change": -2.4,
+                    }
+                ],
+            }
+        }
+    )
+
+
+class ReportFilterOptionsData(BaseModel):
+    manager_name: list[str] = Field(description="Managers", examples=[["Manager One"]])
+    leader: list[str] = Field(description="Leaders", examples=[["Unassigned"]])
+    department: list[str] = Field(description="Departments", examples=[["Engineering"]])
+    category: list[str] = Field(description="Categories", examples=[["Delivery"]])
+    business_unit: list[str] = Field(description="Business units", examples=[["Digital"]])
+    level: list[str] = Field(description="Levels", examples=[["L3"]])
+    office_location: list[str] = Field(description="Offices", examples=[["Kolkata Office"]])
+
+
+class ReportFilterOptionsResponse(BaseResponse):
+    data: ReportFilterOptionsData = Field(description="Values the filter bar can offer")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Filter options ready",
+                "data": {
+                    "manager_name": ["Manager One", "Unassigned"],
+                    "leader": ["Unassigned"],
+                    "department": ["Engineering"],
+                    "category": ["Delivery"],
+                    "business_unit": ["Digital"],
+                    "level": ["L3"],
+                    "office_location": ["Kolkata Office"],
+                },
+            }
+        }
+    )
+
+
+class DataErrorItem(BaseModel):
+    file_name: str = Field(description="Roster file", examples=["Roster_2026.xlsx"])
+    effective_from: dt.date = Field(description="First day that roster applies")
+    sheet: str | None = Field(description="Workbook sheet", examples=["Roster"])
+    row: int | None = Field(description="Spreadsheet row number", examples=[12])
+    column: str | None = Field(description="Column with the problem", examples=["Remarks"])
+    message: str = Field(
+        description="What was found", examples=["This person has no office days and no remark"]
+    )
+
+
+class DataErrorListResponse(PaginatedResponse):
+    data: list[DataErrorItem] = Field(description="Problems found when rosters were uploaded")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Data errors retrieved",
+                "data": [
+                    {
+                        "file_name": "Roster_2026.xlsx",
+                        "effective_from": "2026-09-01",
+                        "sheet": "Roster",
+                        "row": 12,
+                        "column": "Remarks",
+                        "message": "This person has no office days and no remark",
+                    }
+                ],
+                "total": 1,
+                "limit": 50,
+                "offset": 0,
+            }
+        }
+    )
+
+
+class ActionImportData(BaseModel):
+    updated: int = Field(description="Employees whose action was saved", examples=[12])
+    blank_rows: int = Field(description="Rows left blank by the manager", examples=[3])
+    error_count: int = Field(description="Rows that could not be used", examples=[1])
+    errors: list[FileIssueData] = Field(description="Why rows were not used, capped")
+
+
+class ActionImportResponse(BaseResponse):
+    data: ActionImportData = Field(description="Import result")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "message": "Actions saved",
+                "data": {
+                    "updated": 12,
+                    "blank_rows": 3,
+                    "error_count": 1,
+                    "errors": [
+                        {
+                            "row": None,
+                            "column": "Employee code",
+                            "message": "pack.xlsx: Employee code 999 is not in this report",
+                            "sheet": None,
+                        }
                     ],
                 },
             }
@@ -451,6 +677,43 @@ class ExportRequest(BaseModel):
     reviewed: bool | None = Field(
         default=None, description="Saved reports only, reviewed or not reviewed", examples=[None]
     )
+    leader: str | None = Field(
+        default=None, max_length=200, description="One leader only", examples=[None]
+    )
+    department: str | None = Field(
+        default=None, max_length=200, description="One department only", examples=[None]
+    )
+    category: str | None = Field(
+        default=None, max_length=200, description="One category only", examples=[None]
+    )
+    business_unit: str | None = Field(
+        default=None, max_length=200, description="One business unit only", examples=[None]
+    )
+    level: str | None = Field(
+        default=None, max_length=200, description="One level only", examples=[None]
+    )
+    office_location: str | None = Field(
+        default=None, max_length=120, description="One office only", examples=[None]
+    )
+    exception_type: ExceptionType | None = Field(
+        default=None, description="Only employees with this exception", examples=[None]
+    )
+    has_exceptions: bool | None = Field(
+        default=None, description="Only employees with or without exceptions", examples=[None]
+    )
+    action_status: ActionStatus | None = Field(
+        default=None, description="Only open or done items", examples=[None]
+    )
+    view: ExportView = Field(
+        default=ExportView.FULL,
+        description="Full report or the leader summary",
+        examples=["full"],
+    )
+    trend_view: TrendView = Field(
+        default=TrendView.WEEKLY,
+        description="Week or month trend, as chosen on screen",
+        examples=["weekly"],
+    )
     sort_by: ReportEmployeeSortBy = Field(
         default=ReportEmployeeSortBy.EMPLOYEE_NAME,
         description="Employee list sort column",
@@ -474,6 +737,16 @@ class ExportRequest(BaseModel):
                 "search": "Sen",
                 "finding": "some_missed",
                 "reviewed": None,
+                "leader": None,
+                "department": None,
+                "category": None,
+                "business_unit": None,
+                "level": None,
+                "office_location": None,
+                "exception_type": None,
+                "has_exceptions": None,
+                "action_status": None,
+                "view": "full",
                 "sort_by": "employee_name",
                 "sort_order": "a_to_z",
                 "format": "pdf",

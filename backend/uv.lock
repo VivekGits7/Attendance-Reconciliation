@@ -132,7 +132,7 @@ wheels = [
 ]
 
 [[package]]
-name = "attendance-backend"
+name = "attendance-reconciliation-backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -1,5 +1,13 @@
 from app.roster.router import router as roster_router
-from app.roster.service import roster_history
-from app.roster.utils import ROSTER_TEMPLATE, RosterRow, RosterSnapshot
+from app.roster.service import roster_history, upload_issues_between
+from app.roster.utils import ROSTER_TEMPLATE, RosterRow, RosterSnapshot, UploadIssue
 
-__all__ = ["ROSTER_TEMPLATE", "RosterRow", "RosterSnapshot", "roster_history", "roster_router"]
+__all__ = [
+    "ROSTER_TEMPLATE",
+    "RosterRow",
+    "RosterSnapshot",
+    "UploadIssue",
+    "roster_history",
+    "roster_router",
+    "upload_issues_between",
+]

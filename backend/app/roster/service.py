@@ -1,6 +1,8 @@
+import json
 import uuid
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 from fastapi import UploadFile
 
@@ -9,7 +11,7 @@ from app.common.audit import record_event
 from app.common.dates import local_today
 from app.common.enums import AuditAction, AuditEntity, SortOrder, Weekday
 from app.common.schemas import FileIssueData
-from app.common.spreadsheet import file_sha256, read_rows, read_upload
+from app.common.spreadsheet import FileIssue, file_sha256, read_sheets, read_upload
 from app.config import settings
 from app.database import transaction
 from app.error import BadRequestException, DatabaseException, NotFoundException
@@ -30,6 +32,7 @@ from app.roster.utils import (
     ParsedRoster,
     RosterRow,
     RosterSnapshot,
+    UploadIssue,
     manager_count,
     parse_roster,
     plan_changes,
@@ -51,6 +54,13 @@ def employee_data(row: RosterRow) -> RosterEmployeeData:
         base_location=row.base_location,
         office_location=row.office_location,
         office_days=row.office_days,
+        leader=row.leader,
+        department=row.department,
+        category=row.category,
+        business_unit=row.business_unit,
+        level=row.level,
+        remarks=row.remarks,
+        source_sheet=row.source_sheet,
     )
 
 
@@ -61,7 +71,7 @@ def user_uuid(user: User) -> uuid.UUID:
 async def load_roster_file(file: UploadFile) -> LoadedRoster:
     uploaded = await read_upload(file, settings.MAX_IMPORT_BYTES)
     parsed = parse_roster(
-        read_rows(uploaded.data, uploaded.content_type),
+        read_sheets(uploaded.data, uploaded.content_type),
         settings.MAX_IMPORT_ROWS,
         settings.MAX_IMPORT_ERRORS,
     )
@@ -86,13 +96,14 @@ async def preview_roster(file: UploadFile, effective_from: date) -> RosterPrevie
     return RosterPreviewData(
         file_name=loaded.file_name,
         effective_from=effective_from,
-        can_save=loaded.parsed.error_count == 0,
+        can_save=bool(employees),
         duplicate=duplicate is not None,
         employee_count=len(employees),
         manager_count=manager_count(employees),
         not_scheduled_count=sum(1 for row in employees if not any(row.weekdays)),
         error_count=loaded.parsed.error_count,
         errors=[FileIssueData(**vars(issue)) for issue in loaded.parsed.errors],
+        warning_count=loaded.parsed.warning_count,
         warnings=[FileIssueData(**vars(issue)) for issue in loaded.parsed.warnings],
         changes=RosterChangesData(
             baseline_version_id=str(baseline.roster_version_id) if baseline else None,
@@ -133,9 +144,9 @@ async def save_roster(
     user: User, file: UploadFile, effective_from: date
 ) -> tuple[RosterVersionData, bool]:
     loaded = await load_roster_file(file)
-    if loaded.parsed.error_count:
-        raise BadRequestException("Fix the roster errors shown in the preview before saving")
     employees = loaded.parsed.employees
+    if not employees:
+        raise BadRequestException("This roster has no usable rows. Fix the rows in the preview")
     actor = user_uuid(user)
     async with transaction() as connection:
         version = await RosterVersion.create(
@@ -145,6 +156,7 @@ async def save_roster(
             loaded.file_hash,
             len(employees),
             manager_count(employees),
+            [*loaded.parsed.errors, *loaded.parsed.warnings],
             actor,
         )
         if version is None:
@@ -288,6 +300,21 @@ async def list_managers(
     return [
         RosterManagerItem(manager_name=name, employee_count=count) for name, count in managers
     ], total
+
+
+async def upload_issues_between(date_from: date, date_to: date) -> list[UploadIssue]:
+    issues: list[UploadIssue] = []
+    for version in await RosterVersion.for_period(date_from, date_to):
+        raw: Any = version.upload_issues
+        for item in json.loads(raw) if isinstance(raw, str) else raw or []:
+            issues.append(
+                UploadIssue(
+                    effective_from=version.effective_from,  # type: ignore[arg-type]
+                    file_name=str(version.file_name),
+                    issue=FileIssue(**item),
+                )
+            )
+    return issues
 
 
 async def roster_history(date_from: date, date_to: date) -> list[RosterSnapshot]:

@@ -45,6 +45,39 @@ export const reportApi = {
     get("/api/reports/managers", query, signal),
   saved: (query: Query<"/api/reports">, signal?: AbortSignal) =>
     get("/api/reports", query, signal),
+  monthlyTrend: (
+    query: Query<"/api/reports/monthly-trend">,
+    signal?: AbortSignal,
+  ) => get("/api/reports/monthly-trend", query, signal),
+  filterOptions: (
+    query: Query<"/api/reports/filter-options">,
+    signal?: AbortSignal,
+  ) => get("/api/reports/filter-options", query, signal),
+  dataErrors: (
+    query: Query<"/api/reports/data-errors">,
+    signal?: AbortSignal,
+  ) => get("/api/reports/data-errors", query, signal),
+  managerPacks: async (report_id: string) =>
+    download(
+      () =>
+        axiosInstance.post<Blob>(
+          `/api/reports/${encodeURIComponent(report_id)}/manager-packs`,
+          null,
+          { responseType: "blob", timeout: 90_000 },
+        ),
+      "manager_packs.zip",
+    ),
+  importActions: async (report_id: string, files: File[]) => {
+    const form = new FormData();
+    files.forEach((file) => form.append("files", file));
+    return (
+      await axiosInstance.post<Schema<"ActionImportResponse">>(
+        `/api/reports/${encodeURIComponent(report_id)}/actions/import`,
+        form,
+        { timeout: 90_000 },
+      )
+    ).data;
+  },
   days: async (
     employee_code: string,
     query: Query<"/api/reports/employees/{employee_code}/days">,

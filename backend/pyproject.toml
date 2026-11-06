@@ -1,7 +1,7 @@
 [project]
-name = "attendance-backend"
+name = "attendance-reconciliation-backend"
 version = "0.1.0"
-description = "Attendance application FastAPI backend"
+description = "Attendance reconciliation FastAPI backend"
 requires-python = ">=3.11"
 dependencies = [
     "asyncpg>=0.31.0",

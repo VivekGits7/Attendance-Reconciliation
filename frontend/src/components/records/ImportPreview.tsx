@@ -13,6 +13,12 @@ const FIELD_LABELS: Record<string, string> = {
   base_location: "Base location",
   office_location: "Office",
   office_days: "Office days",
+  leader: "Leader",
+  department: "Department",
+  category: "Category",
+  business_unit: "BU",
+  level: "Level",
+  remarks: "Remarks",
 };
 
 const longDate = (value?: string | null) =>
@@ -142,8 +148,9 @@ function Issues({
       }
     >
       <Table
-        headers={["Row", "Column", "What to check"]}
+        headers={["Sheet", "Row", "Column", "What to check"]}
         rows={issues.map((issue) => [
+          issue.sheet ?? "—",
           issue.row ?? "—",
           issue.column ?? "—",
           issue.message,
@@ -177,39 +184,39 @@ function RosterView({ data }: { data: RosterPreview }) {
   ];
   return (
     <>
-      <p className="preview-meta">
-        <strong>{data.file_name}</strong> · Applies from{" "}
-        {longDate(data.effective_from)}
-        {data.duplicate && (
+      {data.duplicate && (
+        <p className="preview-meta">
           <span className="preview-flag">Same as the current roster</span>
-        )}
-      </p>
+        </p>
+      )}
       <Stats
         items={[
           { label: "Employees", value: data.employee_count },
           { label: "Managers", value: data.manager_count },
           { label: "Not scheduled", value: data.not_scheduled_count },
           {
-            label: "Errors",
+            label: "Rows left out",
             value: data.error_count,
             tone: data.error_count ? "danger" : "good",
           },
           {
-            label: "Warnings",
-            value: data.warnings.length,
-            tone: data.warnings.length ? "warning" : undefined,
+            label: "Worth checking",
+            value: data.warning_count,
+            tone: data.warning_count ? "warning" : undefined,
           },
         ]}
       />
       <Issues
-        title="Errors to fix"
+        title="Rows left out"
         issues={data.errors}
         total={data.error_count}
         tone="danger"
+        note="Saving keeps the other rows. Fix these in the file to include them."
       />
       <Issues
         title="Worth checking"
         issues={data.warnings}
+        total={data.warning_count}
         tone="warning"
         note="These won't block saving."
       />
@@ -262,8 +269,7 @@ function PunchView({ data }: { data: PunchPreview }) {
   return (
     <>
       <p className="preview-meta">
-        <strong>{data.file_name}</strong> · {longDate(data.date_from)} to{" "}
-        {longDate(data.date_to)}
+        {longDate(data.date_from)} to {longDate(data.date_to)}
         {data.duplicate_file && (
           <span className="preview-flag">Imported before</span>
         )}
@@ -284,7 +290,7 @@ function PunchView({ data }: { data: PunchPreview }) {
           },
           { label: "Duplicates skipped", value: data.to_skip },
           { label: "Weekend days", value: data.weekend_rows },
-          { label: "Single punch days", value: data.single_punch_days },
+          { label: "Days with one swipe", value: data.single_punch_days },
           {
             label: "Errors",
             value: data.error_count,
@@ -295,7 +301,7 @@ function PunchView({ data }: { data: PunchPreview }) {
       {data.merged_rows > 0 && (
         <p className="preview-note">
           {data.merged_rows} rows were merged into the same employee day. The
-          earliest and latest punch are kept.
+          earliest and latest swipe are kept.
         </p>
       )}
       <Issues
@@ -306,7 +312,7 @@ function PunchView({ data }: { data: PunchPreview }) {
       />
       {data.conflicts.length > 0 && (
         <Section
-          title="Punch times that will change"
+          title="Swipe times that will change"
           count={data.to_update}
           tone="warning"
           note="Approving replaces the saved times with the times in this file."
@@ -324,16 +330,31 @@ function PunchView({ data }: { data: PunchPreview }) {
       )}
       {data.unmatched.length > 0 && (
         <Section
-          title="Card codes missing from the roster"
+          title="Codes not on the roster"
           count={data.unmatched.length}
-          note="These punches are saved but don't count toward anyone's attendance until the code is on the roster."
+          note="These swipes are saved but count toward nobody's attendance until the code is on the roster."
         >
           <Table
-            headers={["Code", "Name on card", "Days with punches"]}
+            headers={["Code", "Name on card", "Days with swipes"]}
             rows={data.unmatched.map((item) => [
               item.employee_code,
               item.card_name ?? "—",
               item.days,
+            ])}
+          />
+        </Section>
+      )}
+      {data.roster_without_swipes.length > 0 && (
+        <Section
+          title="On the roster with no swipes in this file"
+          count={data.roster_without_swipes.length}
+          note="These people show as a roster gap if they have rostered days in the period."
+        >
+          <Table
+            headers={["Code", "Employee"]}
+            rows={data.roster_without_swipes.map((item) => [
+              item.employee_code,
+              item.employee_name,
             ])}
           />
         </Section>

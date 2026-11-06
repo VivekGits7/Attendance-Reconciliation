@@ -16,6 +16,13 @@ EMPLOYEE_EXAMPLE = {
     "base_location": "Kolkata",
     "office_location": "Kolkata Office",
     "office_days": ["tuesday", "thursday"],
+    "leader": "Leader One",
+    "department": "Engineering",
+    "category": "Delivery",
+    "business_unit": "Digital",
+    "level": "L3",
+    "remarks": "Leave: 3-5 Nov",
+    "source_sheet": "Roster",
 }
 
 
@@ -29,11 +36,18 @@ class RosterEmployeeData(BaseModel):
     employee_code: str = Field(description="Normalised employee code", examples=["10001"])
     employee_name: str = Field(description="Employee name", examples=["Employee One"])
     manager_name: str | None = Field(description="L1 manager name", examples=["Manager One"])
-    base_location: str = Field(description="Base location", examples=["Kolkata"])
-    office_location: str = Field(description="Office location", examples=["Kolkata Office"])
+    base_location: str | None = Field(description="Base location", examples=["Kolkata"])
+    office_location: str | None = Field(description="Office location", examples=["Kolkata Office"])
     office_days: list[Weekday] = Field(
         description="Weekdays the employee is expected in office", examples=[["tuesday"]]
     )
+    leader: str | None = Field(description="Leader name", examples=["Leader One"])
+    department: str | None = Field(description="Department", examples=["Engineering"])
+    category: str | None = Field(description="Employee category", examples=["Delivery"])
+    business_unit: str | None = Field(description="Business unit", examples=["Digital"])
+    level: str | None = Field(description="Level or grade", examples=["L3"])
+    remarks: str | None = Field(description="Remark written by HR", examples=["Leave: 3-5 Nov"])
+    source_sheet: str | None = Field(description="Sheet this row came from", examples=["Roster"])
 
 
 class RosterChangeData(BaseModel):
@@ -59,16 +73,17 @@ class RosterChangesData(BaseModel):
 class RosterPreviewData(BaseModel):
     file_name: str = Field(description="Uploaded file name", examples=["Roster_2026_Kolkata.xlsx"])
     effective_from: date = Field(description="First day this roster applies")
-    can_save: bool = Field(description="Whether the file has no blocking errors", examples=[True])
+    can_save: bool = Field(description="Whether the file has rows to save", examples=[True])
     duplicate: bool = Field(
         description="Same file is already saved for this date", examples=[False]
     )
     employee_count: int = Field(description="Valid employees in the file", examples=[156])
     manager_count: int = Field(description="Distinct managers in the file", examples=[43])
     not_scheduled_count: int = Field(description="Employees with no office days", examples=[18])
-    error_count: int = Field(description="Total blocking errors found", examples=[0])
-    errors: list[FileIssueData] = Field(description="Blocking problems, capped per preview")
-    warnings: list[FileIssueData] = Field(description="Problems worth checking")
+    error_count: int = Field(description="Rows left out of the roster", examples=[0])
+    errors: list[FileIssueData] = Field(description="Why rows were left out, capped per preview")
+    warning_count: int = Field(description="Kept rows worth checking", examples=[1])
+    warnings: list[FileIssueData] = Field(description="Problems worth checking, capped per preview")
     changes: RosterChangesData = Field(description="Differences from the current roster")
     employees: list[RosterEmployeeData] = Field(description="Parsed employees")
 
@@ -91,6 +106,7 @@ class RosterPreviewResponse(BaseResponse):
                     "not_scheduled_count": 18,
                     "error_count": 0,
                     "errors": [],
+                    "warning_count": 1,
                     "warnings": [
                         {
                             "row": None,
@@ -98,6 +114,7 @@ class RosterPreviewResponse(BaseResponse):
                             "message": (
                                 "These may be the same manager: Debabrata Ray, Ray Debabrata"
                             ),
+                            "sheet": None,
                         }
                     ],
                     "changes": {

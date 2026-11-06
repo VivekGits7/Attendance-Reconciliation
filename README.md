@@ -44,7 +44,7 @@ The React application lives in `frontend/` and uses TypeScript, Vite, Tailwind C
 
 The workspace sections and their typed API clients live together in `frontend/src/components/<feature>/`. Shared UI components cover filters, tables, dialogs, pagination, loading, and errors. `frontend/src/components/Router.tsx` defines routes, and `frontend/src/redux/axios.ts` configures the single HTTP client.
 
-After sign-in, all features live on one page at `/`. Header links scroll to overview, employee attendance, source records, holidays, and activity. Details, reviews, direct spreadsheet imports, saved history, and file exports open in dialogs. Profile, password recovery, and S3 file management have been removed to match the active backend. See [frontend/API_COVERAGE.md](frontend/API_COVERAGE.md) for the current endpoint mapping and [frontend/README.md](frontend/README.md) for architecture and contract regeneration.
+After sign-in, all features live on one page at `/`. Header links scroll to non-compliance, HR review, source records, holidays, and activity. Employee details open in a side drawer, and direct spreadsheet imports, manager packs, saved history, and file exports open in dialogs. Profile, password recovery, and S3 file management have been removed to match the active backend. See [frontend/README.md](frontend/README.md) for architecture and contract regeneration.
 
 The admin session persists in local storage. A 401 response clears it, and session changes sync across tabs. Logout revokes the token through the backend. Never expose database or JWT credentials through a `VITE_` variable.
 

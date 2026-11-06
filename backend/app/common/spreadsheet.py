@@ -19,6 +19,7 @@ from app.error import BadRequestException, PayloadTooLargeException
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 CSV_CONTENT_TYPE = "text/csv"
 PDF_CONTENT_TYPE = "application/pdf"
+ZIP_CONTENT_TYPE = "application/zip"
 SPREADSHEET_EXTENSIONS = {".xlsx": XLSX_CONTENT_TYPE, ".csv": CSV_CONTENT_TYPE}
 FILE_NAME_MAX_LENGTH = 255
 EXCEL_EPOCH = datetime(1899, 12, 30)
@@ -40,6 +41,7 @@ class FileIssue:
     row: int | None
     column: str | None
     message: str
+    sheet: str | None = None
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,7 @@ class SheetTemplate:
     file_name: str
     columns: tuple[TemplateColumn, ...]
     samples: tuple[tuple[str, ...], ...]
+    import_note: str = "Only the first sheet is imported."
 
 
 @dataclass(frozen=True)
@@ -83,10 +86,12 @@ class IssueCollector:
         self.items: list[FileIssue] = []
         self.count = 0
 
-    def add(self, row: int | None, column: str | None, message: str) -> None:
+    def add(
+        self, row: int | None, column: str | None, message: str, sheet: str | None = None
+    ) -> None:
         self.count += 1
         if len(self.items) < self.limit:
-            self.items.append(FileIssue(row=row, column=column, message=message))
+            self.items.append(FileIssue(row=row, column=column, message=message, sheet=sheet))
 
 
 def file_sha256(data: bytes) -> str:
@@ -135,14 +140,19 @@ def normalize_code(value: object) -> str:
     return cell_text(value).upper()
 
 
-def read_rows(data: bytes, content_type: str) -> list[tuple[object, ...]]:
+def read_sheets(
+    data: bytes, content_type: str
+) -> list[tuple[str | None, list[tuple[object, ...]]]]:
     if content_type == XLSX_CONTENT_TYPE:
         try:
             workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         except (BadZipFile, InvalidFileException, KeyError, OSError, ValueError) as error:
             raise BadRequestException("The file is not a readable xlsx workbook") from error
         try:
-            return [tuple(row) for row in workbook.worksheets[0].iter_rows(values_only=True)]
+            return [
+                (sheet.title, [tuple(row) for row in sheet.iter_rows(values_only=True)])
+                for sheet in workbook.worksheets
+            ]
         finally:
             workbook.close()
     if content_type == CSV_CONTENT_TYPE:
@@ -150,8 +160,12 @@ def read_rows(data: bytes, content_type: str) -> list[tuple[object, ...]]:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError as error:
             raise BadRequestException("CSV files must be saved as UTF-8") from error
-        return [tuple(row) for row in csv.reader(io.StringIO(text))]
+        return [(None, [tuple(row) for row in csv.reader(io.StringIO(text))])]
     raise BadRequestException("Upload an xlsx or csv file")
+
+
+def read_rows(data: bytes, content_type: str) -> list[tuple[object, ...]]:
+    return read_sheets(data, content_type)[0][1]
 
 
 def header_key(value: object) -> str:
@@ -346,7 +360,7 @@ def build_template(template: SheetTemplate) -> bytes:
         column=1,
         value=(
             "These header names are the safest choice, but common alternative names and small "
-            "spelling slips are accepted too. Only the first sheet is imported."
+            f"spelling slips are accepted too. {template.import_note}"
         ),
     )
     guide.cell(

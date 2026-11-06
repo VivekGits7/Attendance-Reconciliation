@@ -24,7 +24,9 @@ from app.limiter import limiter
 from app.logger import get_logger, setup_logging
 from app.middleware import RequestLoggingMiddleware, SecurityHeadersMiddleware
 from app.punch import punch_router
+from app.remark import remark_router
 from app.report import report_router
+from app.report.utils import PDF_PRINTER
 from app.roster import roster_router
 
 setup_logging()
@@ -43,6 +45,7 @@ async def lifespan(app: FastAPI):
     await RevokedToken.cleanup_expired()
     logger.info("Database pool created")
     yield
+    await PDF_PRINTER.close()
     await close_db_pool()
     logger.info("Database pool closed")
 
@@ -75,6 +78,7 @@ app.include_router(auth_router)
 app.include_router(roster_router)
 app.include_router(punch_router)
 app.include_router(holiday_router)
+app.include_router(remark_router)
 app.include_router(report_router)
 app.include_router(activity_router)
 

@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import date
 
@@ -11,6 +12,7 @@ from app.common.query import (
     paginate,
     search_pattern,
 )
+from app.common.spreadsheet import FileIssue
 from app.database import execute_query, execute_query_one
 from app.roster.enums import RosterEmployeeSortBy, RosterManagerSortBy, RosterVersionSortBy
 from app.roster.utils import RosterRow, RosterSnapshot
@@ -52,6 +54,13 @@ def row_from_record(record: asyncpg.Record) -> RosterRow:
             record["thursday"],
             record["friday"],
         ),
+        leader=record["leader"],
+        department=record["department"],
+        category=record["category"],
+        business_unit=record["business_unit"],
+        level=record["level"],
+        remarks=record["remarks"],
+        source_sheet=record["source_sheet"],
     )
 
 
@@ -63,6 +72,7 @@ class RosterVersion:
         self.file_hash = kwargs.get("file_hash")
         self.employee_count = kwargs.get("employee_count")
         self.manager_count = kwargs.get("manager_count")
+        self.upload_issues = kwargs.get("upload_issues")
         self.created_by = kwargs.get("created_by")
         self.created_by_name = kwargs.get("created_by_name")
         self.created_at = kwargs.get("created_at")
@@ -125,14 +135,16 @@ class RosterVersion:
         file_hash: str,
         employee_count: int,
         manager_count: int,
+        upload_issues: list[FileIssue],
         created_by: uuid.UUID,
     ) -> "RosterVersion | None":
         # SQL
         query = """
             INSERT INTO roster_versions (
-                effective_from, file_name, file_hash, employee_count, manager_count, created_by
+                effective_from, file_name, file_hash, employee_count, manager_count,
+                upload_issues, created_by
             )
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
             ON CONFLICT (effective_from, file_hash) DO NOTHING
             RETURNING *
         """
@@ -143,6 +155,7 @@ class RosterVersion:
             file_hash,
             employee_count,
             manager_count,
+            json.dumps([vars(issue) for issue in upload_issues]),
             created_by,
         )
         return cls(**dict(result)) if result else None
@@ -210,12 +223,15 @@ class RosterEmployee:
         query = """
             INSERT INTO roster_employees (
                 roster_version_id, employee_code, employee_name, manager_name,
-                base_location, office_location, monday, tuesday, wednesday, thursday, friday
+                base_location, office_location, monday, tuesday, wednesday, thursday, friday,
+                leader, department, category, business_unit, level, remarks, source_sheet
             )
             SELECT $1, *
             FROM unnest(
                 $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
-                $7::boolean[], $8::boolean[], $9::boolean[], $10::boolean[], $11::boolean[]
+                $7::boolean[], $8::boolean[], $9::boolean[], $10::boolean[], $11::boolean[],
+                $12::text[], $13::text[], $14::text[], $15::text[], $16::text[], $17::text[],
+                $18::text[]
             )
         """
         status = await connection.execute(
@@ -227,6 +243,13 @@ class RosterEmployee:
             [employee.base_location for employee in employees],
             [employee.office_location for employee in employees],
             *([employee.weekdays[index] for employee in employees] for index in range(5)),
+            [employee.leader for employee in employees],
+            [employee.department for employee in employees],
+            [employee.category for employee in employees],
+            [employee.business_unit for employee in employees],
+            [employee.level for employee in employees],
+            [employee.remarks for employee in employees],
+            [employee.source_sheet for employee in employees],
         )
         return int(status.split()[-1])
 

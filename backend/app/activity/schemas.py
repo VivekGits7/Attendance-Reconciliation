@@ -30,6 +30,22 @@ class ActivityDetails(BaseModel):
     note: str | None = Field(default=None, description="Review note", examples=[None])
     format: str | None = Field(default=None, description="Export format", examples=[None])
     manager_name: str | None = Field(default=None, description="Export manager", examples=[None])
+    view: str | None = Field(default=None, description="Export view", examples=[None])
+    keyword: str | None = Field(default=None, description="Remark keyword", examples=[None])
+    previous_keyword: str | None = Field(
+        default=None, description="Remark keyword before the change", examples=[None]
+    )
+    category: str | None = Field(default=None, description="Remark category", examples=[None])
+    previous_category: str | None = Field(
+        default=None, description="Remark category before the change", examples=[None]
+    )
+    remark: str | None = Field(default=None, description="Remark decided on", examples=[None])
+    roster_month: date | None = Field(default=None, description="Roster month of the remark")
+    excused_dates: list[date] | None = Field(
+        default=None, description="Days HR excused, empty means whole month", examples=[None]
+    )
+    managers: int | None = Field(default=None, description="Manager packs built", examples=[None])
+    files: int | None = Field(default=None, description="Filled packs uploaded", examples=[None])
 
 
 class ActivityItem(BaseModel):

@@ -19,10 +19,12 @@ from app.punch.enums import PUNCH_COLUMN_ALIASES, PunchColumn
 REQUIRED_COLUMNS = [
     PunchColumn.EMPLOYEE_CODE.value,
     PunchColumn.ATT_DATE.value,
+]
+OPTIONAL_COLUMNS = [
+    PunchColumn.EMPLOYEE_NAME.value,
     PunchColumn.FIRST_PUNCH.value,
     PunchColumn.END_PUNCH.value,
 ]
-OPTIONAL_COLUMNS = [PunchColumn.EMPLOYEE_NAME.value]
 CODE_LIMIT = 100
 
 
@@ -32,14 +34,19 @@ class PunchRecord:
     attendance_date: date
     first_punch: datetime | None
     last_punch: datetime | None
+    card_name: str | None = None
 
     @property
     def key(self) -> tuple[str, date]:
         return self.employee_code, self.attendance_date
 
     @property
+    def has_times(self) -> bool:
+        return self.first_punch is not None or self.last_punch is not None
+
+    @property
     def single_punch(self) -> bool:
-        return (
+        return self.has_times and (
             self.first_punch is None
             or self.last_punch is None
             or self.first_punch == self.last_punch
@@ -127,11 +134,6 @@ def parse_punches(rows: list[tuple[object, ...]], max_rows: int, max_errors: int
         except ValueError as error:
             issues.add(record.number, PunchColumn.END_PUNCH.value, str(error))
             continue
-        if first is None and last is None:
-            issues.add(
-                record.number, PunchColumn.FIRST_PUNCH.value, "At least one punch is required"
-            )
-            continue
         if first and last and last < first:
             issues.add(
                 record.number, PunchColumn.END_PUNCH.value, "End punch is before first punch"
@@ -145,13 +147,13 @@ def parse_punches(rows: list[tuple[object, ...]], max_rows: int, max_errors: int
                 "Punch date differs from the attendance date",
             )
             continue
-        name = clean_name(record.value(columns, PunchColumn.EMPLOYEE_NAME.value))
+        name = clean_name(record.value(columns, PunchColumn.EMPLOYEE_NAME.value))[:200]
         if name and code not in card_names:
             card_names[code] = name
         key = (code, attendance_date)
         previous = merged.get(key)
         if previous is None:
-            merged[key] = PunchRecord(code, attendance_date, first, last)
+            merged[key] = PunchRecord(code, attendance_date, first, last, card_names.get(code))
             continue
         merged_rows += 1
         if previous.first_punch == first and previous.last_punch == last:
@@ -185,7 +187,8 @@ def plan_import(
         saved = existing.get(record.key)
         if saved is None:
             to_add.append(record)
-        elif saved == (record.first_punch, record.last_punch):
+        # A date only row proves presence and must never wipe the times already saved.
+        elif not record.has_times or saved == (record.first_punch, record.last_punch):
             skipped += 1
         else:
             to_update.append(record)
@@ -224,12 +227,12 @@ PUNCH_TEMPLATE = SheetTemplate(
         ),
         TemplateColumn(
             PunchColumn.FIRST_PUNCH.value,
-            "The first punch that day, written like 2026-09-03 09:15:00 or just 09:15.",
+            "Optional. The first punch that day, written like 2026-09-03 09:15:00 or just 09:15.",
             21,
         ),
         TemplateColumn(
             PunchColumn.END_PUNCH.value,
-            "The last punch that day in the same format. Leave blank if there was only one punch.",
+            "Optional. The last punch that day in the same format.",
             21,
         ),
     ),

@@ -8,7 +8,13 @@ from app.common.enums import SortOrder
 from app.common.query import SqlFilter, created_order, paginate, search_pattern
 from app.database import execute_query, execute_query_one
 from app.report.enums import SavedReportSortBy
-from app.report.utils import EmployeeResult, PunchTimes, dump_punch_times
+from app.report.utils import (
+    EmployeeResult,
+    PunchTimes,
+    dump_excused,
+    dump_punch_times,
+    dump_swipe_only,
+)
 
 SORT_COLUMNS = {
     SavedReportSortBy.CREATED_AT: "r.created_at",
@@ -24,6 +30,7 @@ class Report:
         self.date_to = kwargs.get("date_to")
         self.holidays = kwargs.get("holidays")
         self.unmatched_codes = kwargs.get("unmatched_codes")
+        self.swipe_only = kwargs.get("swipe_only")
         self.rules_version = kwargs.get("rules_version")
         self.created_by = kwargs.get("created_by")
         self.created_by_name = kwargs.get("created_by_name")
@@ -57,19 +64,29 @@ class Report:
         date_to: date,
         holidays: list[tuple[date, str]],
         unmatched_codes: int,
+        swipe_only: list[EmployeeResult],
         created_by: uuid.UUID,
     ) -> "Report":
         # SQL
         query = """
-            INSERT INTO reports (label, date_from, date_to, holidays, unmatched_codes, created_by)
-            VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+            INSERT INTO reports (
+                label, date_from, date_to, holidays, unmatched_codes, swipe_only, created_by
+            )
+            VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7)
             RETURNING *
         """
         holiday_json = json.dumps(
             [{"holiday_date": day.isoformat(), "description": name} for day, name in holidays]
         )
         result = await connection.fetchrow(
-            query, label, date_from, date_to, holiday_json, unmatched_codes, created_by
+            query,
+            label,
+            date_from,
+            date_to,
+            holiday_json,
+            unmatched_codes,
+            dump_swipe_only(swipe_only),
+            created_by,
         )
         return cls(**dict(result))
 
@@ -126,9 +143,15 @@ class ReportEmployee:
         query = """
             INSERT INTO report_employees (
                 report_id, employee_code, employee_name, manager_name,
-                expected_dates, missed_dates, punch_times
+                expected_dates, missed_dates, punch_times,
+                office_location, leader, department, category, business_unit, level,
+                remarks, remark_category, remark_keyword, review_reason,
+                excused_days, unrostered_dates, repeat_previous_month
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+            VALUES (
+                $1, $2, $3, $4, $5, $6, $7::jsonb,
+                $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19, $20
+            )
         """
         await connection.executemany(
             query,
@@ -141,6 +164,19 @@ class ReportEmployee:
                     result.expected_dates,
                     result.missed_dates,
                     dump_punch_times(times.get(result.employee_code, {})),
+                    result.office_location,
+                    result.leader,
+                    result.department,
+                    result.category,
+                    result.business_unit,
+                    result.level,
+                    result.remark,
+                    result.remark_category.value if result.remark_category else None,
+                    result.remark_keyword,
+                    result.review_reason.value if result.review_reason else None,
+                    dump_excused(result.excused),
+                    result.unrostered_dates,
+                    result.repeat_previous_month,
                 )
                 for result in results
             ],
@@ -190,3 +226,30 @@ class ReportEmployee:
         return await connection.fetchrow(
             query, report_id, employee_code, reviewed, note, reviewed_by
         )
+
+    @classmethod
+    async def update_actions(
+        cls,
+        connection: asyncpg.Connection,
+        report_id: uuid.UUID,
+        actions: dict[str, tuple[str | None, str | None]],
+    ) -> int:
+        # SQL
+        query = """
+            UPDATE report_employees e
+            SET action_taken = COALESCE(i.action_taken, e.action_taken),
+                action_remarks = COALESCE(i.action_remarks, e.action_remarks),
+                action_recorded_at = clock_timestamp(),
+                updated_at = clock_timestamp()
+            FROM unnest($2::text[], $3::text[], $4::text[])
+                AS i(employee_code, action_taken, action_remarks)
+            WHERE e.report_id = $1 AND e.employee_code = i.employee_code
+        """
+        status = await connection.execute(
+            query,
+            report_id,
+            list(actions),
+            [action for action, _ in actions.values()],
+            [remarks for _, remarks in actions.values()],
+        )
+        return int(status.split()[-1])
