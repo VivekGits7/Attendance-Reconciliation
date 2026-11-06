@@ -6,6 +6,7 @@ import { useResource } from "@/hooks/useResource";
 import { Empty, ErrorNotice, Loading } from "@/components/ui/primitives";
 import { RecordDetails, Pagination, SortButton } from "@/components/ui/data";
 import { Modal } from "@/components/ui/dialog";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { queryFor } from "@/utils/api";
 import { label } from "@/utils/format";
 import type { Schema } from "@/types/contracts";
@@ -46,7 +47,14 @@ export default function Activity({ revision = 0 }: { revision?: number }) {
   return (
     <section id="activity" className="panel">
       <div className="panel-heading">
-        <h2>Activity</h2>
+        <h2 className="flex items-center gap-0.5">
+          Activity
+          <InfoTip
+            label="Activity"
+            means="A log of uploads, exports, remark decisions and holiday changes, with who did each one."
+            use="Trace when something changed and who changed it. Select a row for full details."
+          />
+        </h2>
       </div>
       <div className="panel-body resource-list">
         <FilterPanel

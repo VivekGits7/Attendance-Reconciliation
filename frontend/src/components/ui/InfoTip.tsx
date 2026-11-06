@@ -1,41 +1,88 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
-import { usePopover } from "@/hooks/usePopover";
 
+const GAP = 9;
+const EDGE = 8;
+
+// Opens on hover or focus, and on tap for touch screens. Rendered in the body so
+// panels and scrolling tab bars cannot clip it.
 export function InfoTip({
   label,
-  children,
+  means,
+  use,
 }: {
   label: string;
-  children: ReactNode;
+  means: string;
+  use: string;
 }) {
   const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const { trigger, popup, position, container } = usePopover(
-    open,
-    () => setOpen(false),
-    { minWidth: 250, maxHeight: 280 },
-  );
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
+  const [place, setPlace] = useState<{
+    left: number;
+    top: number;
+    below: boolean;
+    arrow: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPlace(null);
+      return;
+    }
+    const update = () => {
+      const rect = trigger.current?.getBoundingClientRect();
+      const box = tip.current;
+      if (!rect || !box) return;
+      const center = rect.left + rect.width / 2;
+      const left = Math.min(
+        Math.max(EDGE, center - box.offsetWidth / 2),
+        window.innerWidth - box.offsetWidth - EDGE,
+      );
+      const below = rect.top - box.offsetHeight - GAP < EDGE;
+      setPlace({
+        left,
+        top: below ? rect.bottom + GAP : rect.top - box.offsetHeight - GAP,
+        below,
+        arrow: center - left,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!trigger.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
   return (
     <>
       <button
         ref={trigger}
         type="button"
+        className="info-tip"
         aria-label={`What ${label} means`}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        className="-my-1 inline-grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary max-md:size-8"
-        onClick={() => setOpen(!open)}
+        aria-describedby={open ? id : undefined}
+        data-open={open || undefined}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={() => setOpen(true)}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && open) {
-            event.preventDefault();
-            setOpen(false);
-          }
+          if (event.key === "Escape") setOpen(false);
         }}
       >
         <Info size={13} aria-hidden />
@@ -43,30 +90,25 @@ export function InfoTip({
       {open &&
         createPortal(
           <div
-            ref={popup}
+            ref={tip}
             id={id}
-            data-popover
-            role="dialog"
-            aria-label={label}
-            tabIndex={-1}
-            className="fixed z-[70] grid gap-1.5 overflow-y-auto rounded-md border border-border bg-surface px-3 py-2.5 text-xs leading-5 text-foreground shadow-lg outline-none"
+            role="tooltip"
+            className="info-tooltip"
+            data-below={place?.below || undefined}
             style={{
-              left: position.left,
-              top: position.top,
-              width: position.width,
-              maxHeight: position.maxHeight,
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                close();
-              }
+              left: place?.left ?? -9999,
+              top: place?.top ?? -9999,
+              ["--arrow" as string]: `${place?.arrow ?? 0}px`,
             }}
           >
-            <strong className="font-semibold">{label}</strong>
-            {children}
+            <strong>{label}</strong>
+            <p>{means}</p>
+            <p>
+              <span>How to use: </span>
+              {use}
+            </p>
           </div>,
-          container,
+          document.body,
         )}
     </>
   );

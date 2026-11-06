@@ -462,6 +462,10 @@ export default function HrReview({
             {
               value: "remarks",
               label: "Remarks",
+              info: {
+                means: "How each roster remark was read, such as leave, remote or onsite, and which days it excuses.",
+                use: "Settle everything under Needs review with Decide before you save a period.",
+              },
               content: (
                 <Remarks
                   scope={scope}
@@ -473,11 +477,19 @@ export default function HrReview({
             {
               value: "keywords",
               label: "Keywords",
+              info: {
+                means: "The words that sort a remark into a category, like PL for leave or WFH for remote.",
+                use: "Add a word your team writes often, like a client name, so those remarks stop needing review.",
+              },
               content: <Keywords onChanged={onChanged} />,
             },
             {
               value: "errors",
               label: "Data errors",
+              info: {
+                means: "Problems found in roster uploads, like a code listed twice or a row with no office days and no remark.",
+                use: "Fix the row in the roster file and upload it again.",
+              },
               content: <DataErrors scope={scope} revision={revision} />,
             },
           ]}

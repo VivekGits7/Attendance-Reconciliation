@@ -25,6 +25,10 @@ export default function SourceRecords({ revision }: { revision: number }) {
             {
               value: "employees",
               label: "Employees",
+              info: {
+                means: "Everyone on the roster in force, with their manager, office days and remark.",
+                use: "Check a person's office days before questioning an absence.",
+              },
               content: (
                 <ResourceList
                   path="/api/roster/employees"
@@ -71,6 +75,10 @@ export default function SourceRecords({ revision }: { revision: number }) {
             {
               value: "versions",
               label: "Roster versions",
+              info: {
+                means: "Every roster upload and the date it applies from.",
+                use: "Confirm the right roster covers the period you are reviewing.",
+              },
               content: (
                 <ResourceList
                   path="/api/roster/versions"
@@ -121,6 +129,10 @@ export default function SourceRecords({ revision }: { revision: number }) {
             {
               value: "managers",
               label: "Managers",
+              info: {
+                means: "Each reporting manager on the roster and the size of their team.",
+                use: "Spot the same manager spelled two ways before sending manager packs.",
+              },
               content: (
                 <ResourceList
                   path="/api/roster/managers"
@@ -139,6 +151,10 @@ export default function SourceRecords({ revision }: { revision: number }) {
             {
               value: "swipes",
               label: "Swipes",
+              info: {
+                means: "Every saved card swipe, with the first and last time per person per day.",
+                use: "Check what the card system recorded for someone on a given date.",
+              },
               content: (
                 <ResourceList
                   path="/api/punches"
@@ -167,6 +183,10 @@ export default function SourceRecords({ revision }: { revision: number }) {
             {
               value: "imports",
               label: "Swipe uploads",
+              info: {
+                means: "Every swipe file uploaded, with the days added and duplicates skipped.",
+                use: "Confirm each month's file went in once and covered the full period.",
+              },
               content: (
                 <ResourceList
                   path="/api/punches/imports"
@@ -205,6 +225,10 @@ export default function SourceRecords({ revision }: { revision: number }) {
             {
               value: "unmatched",
               label: "Codes not on roster",
+              info: {
+                means: "Card codes that swiped but are not on the roster, so they count toward nobody.",
+                use: "Add real employees to the roster. Visitors and contractors can be left out.",
+              },
               content: (
                 <ResourceList
                   path="/api/punches/unmatched"

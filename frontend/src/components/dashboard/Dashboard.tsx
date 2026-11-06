@@ -144,6 +144,7 @@ export default function Dashboard() {
               <FileStack size={15} /> Manager packs
             </Button>
             <Button
+              variant="secondary"
               disabled={resource.loading || !dashboard}
               onClick={() => setReportMode("export")}
             >

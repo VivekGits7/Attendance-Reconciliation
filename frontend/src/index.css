@@ -1531,6 +1531,81 @@
   .table-link:hover {
     text-decoration: underline;
   }
+  /* Info icon: turns purple with a help cursor and shows a tooltip above it. */
+  .info-tip {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-block: -4px;
+    border-radius: 999px;
+    color: var(--muted-foreground);
+    cursor: help;
+    transition:
+      color 0.15s,
+      background 0.15s;
+  }
+  .info-tip:hover,
+  .info-tip[data-open] {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
+  .info-tip:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .info-tooltip {
+    position: fixed;
+    z-index: 80;
+    width: max-content;
+    max-width: min(280px, calc(100vw - 16px));
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.45;
+    text-align: left;
+    box-shadow: 0 8px 24px #0f172a24;
+    pointer-events: none;
+  }
+  .info-tooltip strong {
+    display: block;
+    margin-bottom: 2px;
+    font-weight: 600;
+  }
+  .info-tooltip p + p {
+    margin-top: 4px;
+  }
+  .info-tooltip p {
+    color: var(--muted-foreground);
+  }
+  .info-tooltip p span {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  .info-tooltip::after {
+    position: absolute;
+    top: 100%;
+    left: var(--arrow);
+    width: 10px;
+    height: 10px;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: inherit;
+    transform: translate(-50%, -50%) rotate(45deg);
+    content: "";
+  }
+  .info-tooltip[data-below]::after {
+    top: 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+  }
   .drawer-section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -2034,6 +2109,10 @@
   }
   .manager-bars button {
     min-height: 36px;
+  }
+  .info-tip {
+    width: 32px;
+    height: 32px;
   }
   .table-link {
     min-height: 40px;

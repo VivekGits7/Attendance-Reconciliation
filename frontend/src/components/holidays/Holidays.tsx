@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { holidayApi } from "@/components/holidays/Holidaysapi";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { ErrorNotice, Input } from "@/components/ui/primitives";
 import { ResourceList } from "@/components/ui/resourceList";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -25,7 +26,14 @@ export default function Holidays({
   return (
     <section id="holidays" className="panel">
       <div className="panel-heading">
-        <h2>Holidays</h2>
+        <h2 className="flex items-center gap-0.5">
+          Holidays
+          <InfoTip
+            label="Holidays"
+            means="Dates left out of every rostered day count, so nobody is marked absent on them."
+            use="Add festivals and office closures before you trust a month's compliance."
+          />
+        </h2>
         <p>New reports skip these dates. Saved reports stay as they are.</p>
       </div>
       <div className="panel-body resource-list">

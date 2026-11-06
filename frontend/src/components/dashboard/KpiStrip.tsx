@@ -64,13 +64,7 @@ export function KpiStrip({
         <div className="kpi" key={item.label}>
           <dt>
             {item.label}
-            <InfoTip label={item.label}>
-              <p>{item.means}</p>
-              <p>
-                <span className="font-medium">How to use: </span>
-                <span className="text-muted-foreground">{item.use}</span>
-              </p>
-            </InfoTip>
+            <InfoTip label={item.label} means={item.means} use={item.use} />
           </dt>
           <dd className={cn(loading && "kpi-loading")}>
             {item.value}
