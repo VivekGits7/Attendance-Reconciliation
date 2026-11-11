@@ -1466,6 +1466,22 @@
   .exception-bars .manager-bar-track span {
     background: var(--bar);
   }
+  .exception-bars li {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .exception-bars li > button:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  /* Undo the shared bar-row button styles so the icon keeps its round size. */
+  .exception-bars .info-tip {
+    grid-template-columns: none;
+    width: auto;
+    min-height: 0;
+    aspect-ratio: 1;
+  }
   .exception-bars button[aria-pressed="true"] {
     background: var(--muted);
     font-weight: 600;

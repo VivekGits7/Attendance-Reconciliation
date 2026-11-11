@@ -14,6 +14,7 @@ import {
 } from "@/components/dashboard/ExceptionTags";
 import { ErrorNotice, Input, Loading } from "@/components/ui/primitives";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { Pagination } from "@/components/ui/data";
 import { useResource } from "@/hooks/useResource";
 import { useFilters } from "@/components/ui/resourceList";
@@ -22,7 +23,7 @@ import { cn } from "@/utils/cn";
 import type { FilterValues, Schema } from "@/types/contracts";
 
 export const EMPLOYEE_DEFAULTS: FilterValues = {
-  has_exceptions: "true",
+  has_exceptions: "",
   limit: "25",
   sort_by: "compliance",
   sort_order: "a_to_z",
@@ -421,6 +422,11 @@ export function ExceptionFilters({
                 </span>
                 <span className="manager-bar-value">{count ?? "—"}</span>
               </button>
+              <InfoTip
+                label={item.label}
+                means={item.means}
+                use="Click the row to show only these people."
+              />
             </li>
           );
         })}
