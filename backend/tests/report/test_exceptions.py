@@ -306,6 +306,15 @@ class TestTags:
         assert summary.exceptions == 4
         assert summary.open_items == 1
 
+    def test_summary_totals_excused_and_extra_days(self) -> None:
+        excuse = DayExcuse(RemarkCategory.LEAVE, "leave", "Leave")
+        first = result("1", [MONDAY], excused={TUESDAY: excuse}, unrostered_dates=[WEDNESDAY])
+        second = result("2", excused={MONDAY: excuse, TUESDAY: excuse})
+
+        summary = summarize([first, second])
+
+        assert (summary.excused_days, summary.extra_days) == (3, 1)
+
 
 class TestFilters:
     people = [

@@ -6892,7 +6892,9 @@
                 "unrostered_presence": 8
               },
               "exceptions": 96,
+              "excused_days": 6,
               "expected_days": 69,
+              "extra_days": 12,
               "needs_attention": 44,
               "not_scheduled": 18,
               "open_items": 44,
@@ -10933,6 +10935,22 @@
               44
             ]
           },
+          "excused_days": {
+            "type": "integer",
+            "title": "Excused Days",
+            "description": "Rostered days excused by a remark",
+            "examples": [
+              6
+            ]
+          },
+          "extra_days": {
+            "type": "integer",
+            "title": "Extra Days",
+            "description": "Unrostered weekdays with a punch",
+            "examples": [
+              12
+            ]
+          },
           "employees": {
             "type": "integer",
             "title": "Employees",
@@ -11008,6 +11026,8 @@
           "expected_days",
           "present_days",
           "absent_days",
+          "excused_days",
+          "extra_days",
           "employees",
           "ranked_employees",
           "needs_attention",

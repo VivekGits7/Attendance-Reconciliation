@@ -357,6 +357,8 @@ async def dashboard(
             reviewed=reviewed_count(context, results),
             exceptions=summary.exceptions,
             open_items=summary.open_items,
+            excused_days=summary.excused_days,
+            extra_days=summary.extra_days,
             exception_counts=ExceptionCountsData(
                 **{tag.value: counts[tag] for tag in ExceptionType}
             ),

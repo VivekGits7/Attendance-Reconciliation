@@ -281,6 +281,8 @@ class Summary:
     not_scheduled: int
     exceptions: int = 0
     open_items: int = 0
+    excused_days: int = 0
+    extra_days: int = 0
 
     @property
     def absent_days(self) -> int:
@@ -587,6 +589,8 @@ def summarize(results: list[EmployeeResult]) -> Summary:
         not_scheduled=sum(1 for result in results if not result.scheduled_days),
         exceptions=sum(len(result.exceptions) for result in results),
         open_items=sum(1 for result in results if result.needs_action),
+        excused_days=sum(len(result.excused) for result in results),
+        extra_days=sum(len(result.unrostered_dates) for result in results),
     )
 
 

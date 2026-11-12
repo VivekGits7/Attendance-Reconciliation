@@ -29,10 +29,30 @@ export function KpiStrip({
       use: "If it looks too high, add the missing holidays or remarks.",
     },
     {
-      label: "Compliant days",
+      label: "Present days",
       value: count(summary?.present_days),
       means: "Rostered days with at least one card swipe.",
-      use: "Rostered days minus this is the number of absent days.",
+      use: "Present days plus absent days always equals rostered days.",
+    },
+    {
+      label: "Absent days",
+      value: count(summary?.absent_days),
+      means: "Rostered days with no card swipe at all.",
+      use: "Sort the table by Absent to see who these days belong to.",
+    },
+    {
+      label: "Excused days",
+      value: count(summary?.excused_days),
+      means:
+        "Days excused by a remark, such as leave. They are left out of rostered days.",
+      use: "If it looks too high, check the remarks in HR review.",
+    },
+    {
+      label: "Extra days",
+      value: count(summary?.extra_days),
+      means:
+        "Weekdays people swiped in even though they were not rostered that day.",
+      use: "A high number can mean the roster is out of date.",
     },
     {
       label: "Compliance",
@@ -40,7 +60,7 @@ export function KpiStrip({
         summary?.compliance == null ? "—" : `${summary.compliance.toFixed(1)}%`,
       change,
       means:
-        "Compliant days divided by rostered days. Anyone under 80% gets the Low tag.",
+        "Present days divided by rostered days. Anyone under 80% gets the Low tag.",
       use: "The headline number. Pick a manager or leader above to compare teams.",
     },
     {

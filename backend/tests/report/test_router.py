@@ -53,6 +53,8 @@ class TestDashboard:
             "expected_days": 10,
             "present_days": 4,
             "absent_days": 6,
+            "excused_days": 0,
+            "extra_days": 1,
             "employees": 5,
             "ranked_employees": 4,
             "needs_attention": 2,

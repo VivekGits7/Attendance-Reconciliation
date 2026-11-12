@@ -1517,7 +1517,9 @@ export interface components {
      *             "unrostered_presence": 8
      *           },
      *           "exceptions": 96,
+     *           "excused_days": 6,
      *           "expected_days": 69,
+     *           "extra_days": 12,
      *           "needs_attention": 44,
      *           "not_scheduled": 18,
      *           "open_items": 44,
@@ -3979,6 +3981,18 @@ export interface components {
        */
       absent_days: number;
       /**
+       * Excused Days
+       * @description Rostered days excused by a remark
+       * @example 6
+       */
+      excused_days: number;
+      /**
+       * Extra Days
+       * @description Unrostered weekdays with a punch
+       * @example 12
+       */
+      extra_days: number;
+      /**
        * Employees
        * @description Employees in the report
        * @example 173
@@ -4138,7 +4152,7 @@ export interface components {
       /**
        * App Name
        * @description Application name
-       * @example Attendance API
+       * @example Attendance Reconciliation API
        */
       app_name: string;
       /**
@@ -4152,7 +4166,7 @@ export interface components {
      * RootResponse
      * @example {
      *       "data": {
-     *         "app_name": "Attendance API",
+     *         "app_name": "Attendance Reconciliation API",
      *         "version": "0.1.0"
      *       },
      *       "message": "API is running",

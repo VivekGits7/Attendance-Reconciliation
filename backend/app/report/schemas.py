@@ -49,6 +49,8 @@ class ReportSummaryData(BaseModel):
     expected_days: int = Field(description="Expected office days", examples=[69])
     present_days: int = Field(description="Expected days with a punch", examples=[25])
     absent_days: int = Field(description="Expected days without a punch", examples=[44])
+    excused_days: int = Field(description="Rostered days excused by a remark", examples=[6])
+    extra_days: int = Field(description="Unrostered weekdays with a punch", examples=[12])
     employees: int = Field(description="Employees in the report", examples=[173])
     ranked_employees: int = Field(description="Employees with expected days", examples=[155])
     needs_attention: int = Field(description="Employees with missed days", examples=[44])
@@ -112,6 +114,8 @@ DASHBOARD_EXAMPLE = {
         "expected_days": 69,
         "present_days": 25,
         "absent_days": 44,
+        "excused_days": 6,
+        "extra_days": 12,
         "employees": 173,
         "ranked_employees": 155,
         "needs_attention": 44,
