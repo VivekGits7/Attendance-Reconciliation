@@ -511,4 +511,27 @@ class TestLeaderSummary:
         data_errors = list(workbook["Data errors"].iter_rows(values_only=True))
         assert len(data_errors) == 3
         gaps = list(workbook["Roster gaps"].iter_rows(values_only=True))
-        assert [(row[0], row[3]) for row in gaps[1:]] == [("70002", "Swipes, not on the roster")]
+        assert gaps[1:] == []
+
+    async def test_manager_export_keeps_only_that_team(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await seed(client, auth_headers)
+
+        everyone = await client.post(
+            "/api/reports/export", json=week_params(format="xlsx"), headers=auth_headers
+        )
+        manager = await client.post(
+            "/api/reports/export",
+            json=week_params(format="xlsx", manager_name="Manager One"),
+            headers=auth_headers,
+        )
+
+        full = load_workbook(io.BytesIO(everyone.content))
+        assert "Data errors" in full.sheetnames
+        assert ("70002", "Swipes, not on the roster") in [
+            (row[0], row[3]) for row in full["Roster gaps"].iter_rows(values_only=True)
+        ]
+        team = load_workbook(io.BytesIO(manager.content))
+        assert "Data errors" not in team.sheetnames
+        assert list(team["Roster gaps"].iter_rows(values_only=True))[1:] == []

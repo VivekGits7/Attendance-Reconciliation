@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from openpyxl import load_workbook
 
-from app.common.spreadsheet import XLSX_CONTENT_TYPE, IssueCollector, read_rows
+from app.common.spreadsheet import XLSX_CONTENT_TYPE, IssueCollector, read_sheets
 from app.error import BadRequestException
 from app.remark import KeywordRule, OverrideRule, RemarkCategory, RemarkResult, RemarkReviewReason
 from app.report.enums import ActionStatus, DayStatus, ExceptionType
@@ -579,7 +579,7 @@ class TestManagerPack:
         issues = IssueCollector(10)
 
         parsed = parse_actions(
-            read_rows(buffer.getvalue(), XLSX_CONTENT_TYPE), 100, "pack.xlsx", issues
+            read_sheets(buffer.getvalue(), XLSX_CONTENT_TYPE), 100, "pack.xlsx", issues
         )
 
         assert parsed.actions["1"] == ("Spoke to the employee", None)
@@ -592,7 +592,7 @@ class TestParseActions:
 
     def parse(self, *rows: tuple[object, ...]):
         issues = IssueCollector(10)
-        return parse_actions([self.HEAD, *rows], 100, "pack.xlsx", issues), issues
+        return parse_actions([(None, [self.HEAD, *rows])], 100, "pack.xlsx", issues), issues
 
     def test_blank_rows_are_counted_not_saved(self) -> None:
         parsed, issues = self.parse(("1", None, ""), ("2", "Done", None), ("3", None, "Noted"))
@@ -621,12 +621,32 @@ class TestParseActions:
 
     def test_a_file_without_the_columns_is_rejected(self) -> None:
         with pytest.raises(BadRequestException):
-            parse_actions([("Employee code", "Name"), ("1", "A")], 100, "x.xlsx", IssueCollector(5))
+            parse_actions(
+                [(None, [("Employee code", "Name"), ("1", "A")])], 100, "x.xlsx", IssueCollector(5)
+            )
+
+    def test_the_full_export_reads_back_from_its_employees_sheet(self) -> None:
+        summary = [("Item", "Value"), ("Report", "September")]
+        employees = [
+            ("Employee code", "Remark", "Action", "Action remarks"),
+            ("1", "In office 8 days a month", "Warned", "Warning letter issued"),
+        ]
+        issues = IssueCollector(10)
+
+        parsed = parse_actions(
+            [("Summary", summary), ("Employees", employees)], 100, "attendance.xlsx", issues
+        )
+
+        assert parsed.actions == {"1": ("Warned", "Warning letter issued")}
+        assert issues.count == 0
 
     def test_too_many_rows_is_rejected(self) -> None:
         with pytest.raises(BadRequestException):
             parse_actions(
-                [self.HEAD, ("1", "A", None), ("2", "A", None)], 1, "x.xlsx", IssueCollector(5)
+                [(None, [self.HEAD, ("1", "A", None), ("2", "A", None)])],
+                1,
+                "x.xlsx",
+                IssueCollector(5),
             )
 
 

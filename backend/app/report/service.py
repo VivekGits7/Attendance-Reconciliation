@@ -25,7 +25,7 @@ from app.common.spreadsheet import (
     ZIP_CONTENT_TYPE,
     IssueCollector,
     build_template,
-    read_rows,
+    read_sheets,
     read_upload,
 )
 from app.config import settings
@@ -945,7 +945,7 @@ async def import_actions(
     for file in files:
         uploaded = await read_upload(file, settings.MAX_IMPORT_BYTES)
         parsed = parse_actions(
-            read_rows(uploaded.data, uploaded.content_type),
+            read_sheets(uploaded.data, uploaded.content_type),
             settings.MAX_IMPORT_ROWS,
             uploaded.file_name,
             issues,
@@ -1023,8 +1023,7 @@ async def export_report(user: User, request: ExportRequest) -> ExportFile:
             filters,
         ),
         generated_at=datetime.now(ZoneInfo(settings.REPORT_TIMEZONE)),
-        swipe_only=context.swipe_only,
-        scope_swipe_only=filter_scope(context.swipe_only, filters),
+        swipe_only=filter_scope(context.swipe_only, filters),
         selections=export_selections(request, context.label),
         months=months,
         data_errors=await upload_issues_between(context.date_from, context.date_to),

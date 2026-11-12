@@ -946,13 +946,12 @@ class ExportContent:
     days: dict[str, list[DayEntry]]
     filters: list[str]
     generated_at: datetime
+    # Swipe-only codes inside the active filters, so a manager's file holds no strangers.
     swipe_only: list[EmployeeResult] = field(default_factory=list)
     data_errors: list[UploadIssue] = field(default_factory=list)
     # Every filter and choice on screen at export time, in the screen's words.
     selections: list[tuple[str, str]] = field(default_factory=list)
     months: list[MonthPoint] | None = None
-    # Swipe-only codes inside the active filters; the Roster gaps sheet still lists every code.
-    scope_swipe_only: list[EmployeeResult] | None = None
 
     @property
     def summary(self) -> Summary:
@@ -960,8 +959,7 @@ class ExportContent:
 
     @property
     def counts(self) -> Counter[ExceptionType]:
-        swipe = self.swipe_only if self.scope_swipe_only is None else self.scope_swipe_only
-        return exception_counts(self.scope_results, swipe)
+        return exception_counts(self.scope_results, self.swipe_only)
 
     def review_for(self, result: EmployeeResult) -> ReviewState | None:
         return self.reviews.get(result.employee_code) if self.reviews is not None else None
@@ -1080,7 +1078,7 @@ def export_sections(content: ExportContent) -> list[ExportSection]:
         key=lambda item: (item.rank is None, item.rank or 0, item.manager_name.casefold()),
     )
     # Same order as the screen: KPIs, exceptions, the table, the side panels, HR review.
-    return [
+    sections = [
         ExportSection("Summary", ["Item", "Value"], overview, [30, 60]),
         ExportSection(
             "Exceptions",
@@ -1175,23 +1173,28 @@ def export_sections(content: ExportContent) -> list[ExportSection]:
             ],
             [15, 28, 28, 28, 12],
         ),
-        ExportSection(
-            "Data errors",
-            DATA_ERROR_HEADERS,
-            [
-                [
-                    safe_cell(error.file_name),
-                    error.effective_from,
-                    safe_cell(error.issue.sheet or ""),
-                    error.issue.row,
-                    safe_cell(error.issue.column or ""),
-                    safe_cell(error.issue.message),
-                ]
-                for error in content.data_errors
-            ],
-            [30, 14, 18, 8, 18, 70],
-        ),
     ]
+    # Roster upload errors are HR's to fix, so a manager's file leaves them out.
+    if not content.manager_name:
+        sections.append(
+            ExportSection(
+                "Data errors",
+                DATA_ERROR_HEADERS,
+                [
+                    [
+                        safe_cell(error.file_name),
+                        error.effective_from,
+                        safe_cell(error.issue.sheet or ""),
+                        error.issue.row,
+                        safe_cell(error.issue.column or ""),
+                        safe_cell(error.issue.message),
+                    ]
+                    for error in content.data_errors
+                ],
+                [30, 14, 18, 8, 18, 70],
+            )
+        )
+    return sections
 
 
 def trend_section(content: ExportContent) -> ExportSection:
@@ -1391,9 +1394,26 @@ class ParsedActions:
 
 
 def parse_actions(
-    rows: list[tuple[object, ...]], max_rows: int, file_name: str, issues: IssueCollector
+    sheets: list[tuple[str | None, list[tuple[object, ...]]]],
+    max_rows: int,
+    file_name: str,
+    issues: IssueCollector,
 ) -> ParsedActions:
-    header_index, columns = locate_header(rows, ["Employee code", "Action", "Remarks"])
+    # A pack keeps actions on its first sheet, the full export on Employees, so take the first fit.
+    header_error: BadRequestException | None = None
+    for _, rows in sheets:
+        try:
+            # The alias outranks the export's Remark column, which is the roster remark.
+            header_index, columns = locate_header(
+                rows,
+                ["Employee code", "Action", "Remarks"],
+                aliases={"Remarks": ("Action remarks",)},
+            )
+            break
+        except BadRequestException as error:
+            header_error = header_error or error
+    else:
+        raise header_error or BadRequestException("The file has no sheets")
     records = data_rows(rows, header_index)
     if len(records) > max_rows:
         raise BadRequestException(f"{file_name} has more than {max_rows} rows")
