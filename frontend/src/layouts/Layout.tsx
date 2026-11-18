@@ -63,9 +63,6 @@ export default function Layout() {
               TCG <strong>Digital</strong>
             </span>
           </a>
-          <span className="workspace-label">
-            Kolkata <span className="hidden sm:inline">workspace</span>
-          </span>
           <nav className="workspace-nav" aria-label="Workspace sections">
             {navigation.map(({ id, label }) => (
               <a

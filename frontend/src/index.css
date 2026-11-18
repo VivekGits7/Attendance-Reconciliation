@@ -140,10 +140,6 @@
     background: var(--header-bg);
     color: #fff;
   }
-  .workspace-header .workspace-label {
-    color: #ffffffc7;
-    border-left-color: #ffffff4d;
-  }
   .workspace-header .workspace-status {
     gap: 10px;
     color: #ffffffd9;
@@ -171,12 +167,6 @@
   }
   .brand strong {
     font-weight: 600;
-  }
-  .workspace-label {
-    padding-left: 22px;
-    border-left: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
-    color: var(--muted-foreground);
-    font-size: 12px;
   }
   .workspace-status {
     align-items: center;
@@ -914,9 +904,6 @@
     min-height: 66px;
     gap: 15px;
   }
-  .workspace-label {
-    padding-left: 15px;
-  }
   .saved-control {
     max-width: none;
   }
@@ -934,10 +921,6 @@
   .brand {
     font-size: 17px;
     gap: 6px;
-  }
-  .workspace-label {
-    font-size: 10px;
-    padding-left: 10px;
   }
   .brand-row > div {
     gap: 0;
@@ -1966,13 +1949,6 @@
     padding: 52px 28px 44px;
     border-block: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
     text-align: center;
-  }
-  .login-kicker {
-    color: var(--primary);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 2px;
-    text-transform: uppercase;
   }
   .login-title {
     margin-top: 10px;

@@ -21,7 +21,6 @@ export default function Login() {
   return (
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
-        <p className="login-kicker">Kolkata HR workspace</p>
         <h1 id="login-title" className="login-title">
           TCG Digital
         </h1>
