@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS reports (
     unmatched_codes INTEGER CHECK (unmatched_codes >= 0),
     swipe_only JSONB NOT NULL DEFAULT '[]',
     rules_version SMALLINT NOT NULL DEFAULT 1,
+    view JSONB NOT NULL DEFAULT '{}',
     created_by UUID NOT NULL REFERENCES users(user_id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),

@@ -1,5 +1,6 @@
 import { axiosInstance } from "@/redux/axios";
 import { get } from "@/utils/api";
+import { download } from "@/components/reports/Reportsapi";
 import type { Query, Schema } from "@/types/contracts";
 
 export const punchApi = {
@@ -52,4 +53,13 @@ export const punchApi = {
   },
   unmatched: (query: Query<"/api/punches/unmatched">, signal?: AbortSignal) =>
     get("/api/punches/unmatched", query, signal),
+  file: (punch_import_id: string) =>
+    download(
+      () =>
+        axiosInstance.get<Blob>(
+          `/api/punches/imports/${encodeURIComponent(punch_import_id)}/file`,
+          { responseType: "blob" },
+        ),
+      "swipes.xlsx",
+    ),
 };

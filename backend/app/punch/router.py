@@ -7,10 +7,12 @@ from app.auth import User, get_current_user
 from app.common import (
     COMMON_ERROR_RESPONSES,
     BadRequestResponse,
+    NotFoundResponse,
     PayloadTooLargeResponse,
     SortOrder,
 )
 from app.common.dates import last_complete_week, local_today
+from app.common.spreadsheet import UPLOAD_FILE_RESPONSE, attachment_header
 from app.error import AppException, DatabaseException
 from app.limiter import limiter
 from app.logger import get_logger
@@ -24,6 +26,7 @@ from app.punch.schemas import (
     UnmatchedListResponse,
 )
 from app.punch.service import (
+    import_file,
     import_punches,
     list_imports,
     list_punches,
@@ -188,6 +191,47 @@ async def get_punch_imports(
         raise
     except Exception as error:
         logger.error("Punch import list failed: %s", error)
+        raise DatabaseException() from error
+
+
+@router.get(
+    "/imports/{punch_import_id}/file",
+    response_class=Response,
+    summary="Download a swipe upload",
+    responses={
+        **COMMON_ERROR_RESPONSES,
+        200: UPLOAD_FILE_RESPONSE,
+        404: {"model": NotFoundResponse, "description": "No swipe upload with that id"},
+    },
+)
+@limiter.limit("30/minute")
+async def get_punch_import_file(
+    request: Request,
+    punch_import_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """
+    Download the file behind a swipe upload.
+
+    - **punch_import_id**: required, the upload to download
+    - uploads made now give back the exact file that was uploaded
+    - older uploads kept no original, so they give an Excel of the swipes still saved under them
+    - the file name comes back in the Content-Disposition header
+    """
+    try:
+        upload = await import_file(punch_import_id)
+        return Response(
+            content=upload.data,
+            media_type=upload.content_type,
+            headers={
+                "Content-Disposition": attachment_header(upload.file_name),
+                "Cache-Control": "no-store",
+            },
+        )
+    except (HTTPException, AppException):
+        raise
+    except Exception as error:
+        logger.error("Swipe file download failed: %s", error)
         raise DatabaseException() from error
 
 

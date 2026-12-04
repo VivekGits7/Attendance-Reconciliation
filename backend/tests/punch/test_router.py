@@ -504,3 +504,53 @@ class TestLists:
         ]
         assert default_period.status_code == 200
         assert searched.json()["total"] == 0
+
+
+class TestImportFile:
+    async def test_new_upload_gives_back_the_exact_file(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        await save_roster(client, auth_headers)
+        original = csv_bytes([PUNCH_HEADERS, *default_punches()])
+        saved = await client.post(
+            "/api/punches/imports",
+            files=sheet(original, "swipes.csv", CSV_TYPE),
+            headers=auth_headers,
+        )
+        import_id = saved.json()["data"]["punch_import_id"]
+
+        response = await client.get(f"/api/punches/imports/{import_id}/file", headers=auth_headers)
+
+        assert response.status_code == 200
+        assert response.content == original
+        assert response.headers["content-type"].startswith(CSV_TYPE)
+
+    async def test_older_upload_gives_saved_rows_that_preview_cleanly(
+        self, client: httpx.AsyncClient, auth_headers: dict, db_conn: asyncpg.Connection
+    ) -> None:
+        data = await seed_week(client, auth_headers)
+        import_id = data["punches"]["punch_import_id"]
+        await db_conn.execute("DELETE FROM punch_files")
+
+        response = await client.get(f"/api/punches/imports/{import_id}/file", headers=auth_headers)
+        again = await client.post(
+            "/api/punches/imports/preview",
+            files=sheet(response.content, "again.xlsx"),
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200
+        assert 'filename="punches_saved_rows.xlsx"' in response.headers["content-disposition"]
+        assert again.json()["data"]["error_count"] == 0
+        assert again.json()["data"]["records"] == data["punches"]["added"]
+        assert again.json()["data"]["to_add"] == 0
+
+    async def test_unknown_upload_is_not_found(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await client.get(
+            "/api/punches/imports/2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d/file",
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 404

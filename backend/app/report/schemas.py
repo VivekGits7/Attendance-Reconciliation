@@ -1,6 +1,7 @@
 import datetime as dt
+import re
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import File, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -20,6 +21,18 @@ from app.report.enums import (
 )
 
 REPORT_ID_EXAMPLE = "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+# Screen state keys: period filters, employee table filters, and the Week or Month trend toggle.
+VIEW_KEY_PATTERN = re.compile(r"(period|employees)\.[a-z_]{1,40}|trend")
+VIEW_MAX_KEYS = 40
+VIEW_VALUE_MAX_LENGTH = 500
+VIEW_EXAMPLE: dict[str, Any] = {
+    "period.leader": "Leader D",
+    "employees.finding": "rostered_absent",
+    "employees.action_status": "open",
+    "employees.sort_by": "missed_days",
+    "employees.sort_order": "z_to_a",
+    "trend": "monthly",
+}
 
 ActionFiles = Annotated[
     list[UploadFile], File(description="Filled manager packs, one or more xlsx or csv files")
@@ -516,6 +529,11 @@ class SaveReportRequest(BaseModel):
     label: str | None = Field(
         default=None, max_length=200, description="Report name", examples=["Week 36"]
     )
+    view: dict[str, str] = Field(
+        default_factory=dict,
+        description="Filters, search, sort and trend view, restored when the report opens",
+        examples=[VIEW_EXAMPLE],
+    )
 
     @field_validator("label")
     @classmethod
@@ -525,9 +543,26 @@ class SaveReportRequest(BaseModel):
         value = " ".join(value.split())
         return value or None
 
+    @field_validator("view")
+    @classmethod
+    def check_view(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > VIEW_MAX_KEYS:
+            raise ValueError(f"The view can hold at most {VIEW_MAX_KEYS} settings")
+        for key, setting in value.items():
+            if not VIEW_KEY_PATTERN.fullmatch(key):
+                raise ValueError(f"{key} is not a screen setting")
+            if len(setting) > VIEW_VALUE_MAX_LENGTH:
+                raise ValueError(f"The {key} setting is too long")
+        return value
+
     model_config = ConfigDict(
         json_schema_extra={
-            "example": {"date_from": "2026-09-01", "date_to": "2026-09-07", "label": "Week 36"}
+            "example": {
+                "date_from": "2026-09-01",
+                "date_to": "2026-09-07",
+                "label": "Week 36",
+                "view": VIEW_EXAMPLE,
+            }
         }
     )
 
@@ -542,6 +577,10 @@ class SavedReportData(BaseModel):
     present_days: int = Field(description="Expected days with a punch", examples=[25])
     compliance: float | None = Field(description="Overall compliance percent", examples=[36.2])
     created_at: dt.datetime = Field(description="When the report was saved")
+    view: dict[str, str] = Field(
+        description="Screen settings saved with the report, empty for older reports",
+        examples=[VIEW_EXAMPLE],
+    )
 
 
 SAVED_REPORT_EXAMPLE = {
@@ -554,6 +593,7 @@ SAVED_REPORT_EXAMPLE = {
     "present_days": 25,
     "compliance": 36.2,
     "created_at": "2026-10-08T06:45:00Z",
+    "view": VIEW_EXAMPLE,
 }
 
 

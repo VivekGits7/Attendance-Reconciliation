@@ -639,6 +639,7 @@ async def save_report(user: User, request: SaveReportRequest) -> SavedReportData
             context.holidays,
             context.unmatched_codes,
             context.swipe_only,
+            request.view,
             actor,
         )
         await ReportEmployee.bulk_create(
@@ -666,6 +667,7 @@ async def save_report(user: User, request: SaveReportRequest) -> SavedReportData
         present_days=summary.present_days,
         compliance=summary.compliance,
         created_at=report.created_at,  # type: ignore[arg-type]
+        view=request.view,
     )
 
 
@@ -698,6 +700,7 @@ async def list_saved_reports(
                 present_days=present,
                 compliance=percent(Fraction(present, expected)) if expected else None,
                 created_at=report.created_at,  # type: ignore[arg-type]
+                view=report.view_settings,
                 reviewed=int(str(report.reviewed)),
                 needs_attention=int(str(report.needs_attention)),
                 created_by=str(report.created_by_name),

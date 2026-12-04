@@ -290,6 +290,23 @@ def plan_changes(baseline: list[RosterRow], incoming: list[RosterRow]) -> Roster
     )
 
 
+def upload_row(row: RosterRow) -> tuple[object, ...]:
+    return (
+        row.employee_code,
+        row.employee_name,
+        row.manager_name,
+        row.base_location,
+        row.office_location,
+        *(OFFICE_DAY if day else None for day in row.weekdays),
+        row.leader,
+        row.department,
+        row.category,
+        row.business_unit,
+        row.level,
+        row.remarks,
+    )
+
+
 def manager_count(employees: list[RosterRow]) -> int:
     return len({employee.manager_name for employee in employees if employee.manager_name})
 

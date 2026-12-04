@@ -598,3 +598,54 @@ class TestListManagers:
 
         assert response.json()["data"] == []
         assert response.json()["total"] == 0
+
+
+class TestVersionFile:
+    async def test_new_upload_gives_back_the_exact_file(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        original = roster_file(default_roster())
+        saved = await client.post(
+            "/api/roster/versions",
+            data={"effective_from": "2026-09-01"},
+            files=sheet(original, "Roster – Sep.xlsx"),
+            headers=auth_headers,
+        )
+        version_id = saved.json()["data"]["roster_version_id"]
+
+        response = await client.get(f"/api/roster/versions/{version_id}/file", headers=auth_headers)
+
+        assert response.status_code == 200
+        assert response.content == original
+        assert (
+            "filename*=UTF-8''Roster%20%E2%80%93%20Sep.xlsx"
+            in response.headers["content-disposition"]
+        )
+
+    async def test_older_upload_gives_saved_rows_that_upload_again(
+        self, client: httpx.AsyncClient, auth_headers: dict, db_conn: asyncpg.Connection
+    ) -> None:
+        saved = await save_roster(client, auth_headers)
+        version_id = saved.json()["data"]["roster_version_id"]
+        await db_conn.execute("DELETE FROM roster_files")
+
+        response = await client.get(f"/api/roster/versions/{version_id}/file", headers=auth_headers)
+        again = await preview(
+            client, auth_headers, sheet(response.content, "again.xlsx"), "2026-09-01"
+        )
+
+        assert response.status_code == 200
+        assert 'filename="roster_saved_rows.xlsx"' in response.headers["content-disposition"]
+        assert again.json()["data"]["employee_count"] == 5
+        assert again.json()["data"]["changes"]["changed"] == []
+        assert again.json()["data"]["changes"]["added"] == []
+
+    async def test_unknown_version_is_not_found(
+        self, client: httpx.AsyncClient, auth_headers: dict
+    ) -> None:
+        response = await client.get(
+            "/api/roster/versions/2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d/file",
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 404

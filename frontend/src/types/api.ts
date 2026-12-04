@@ -117,6 +117,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/roster/versions/{roster_version_id}/file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download a roster upload
+     * @description Download the file behind a roster version.
+     *
+     *     - **roster_version_id**: required, the version to download
+     *     - versions saved now give back the exact file that was uploaded
+     *     - older versions kept no original, so they give an Excel of the saved rows in the upload layout
+     *     - the file name comes back in the Content-Disposition header
+     */
+    get: operations["get_roster_version_file_api_roster_versions__roster_version_id__file_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/roster/employees": {
     parameters: {
       query?: never;
@@ -235,6 +260,31 @@ export interface paths {
      *     - added, updated, and skipped counts describe this request
      */
     post: operations["create_punch_import_api_punches_imports_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/punches/imports/{punch_import_id}/file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download a swipe upload
+     * @description Download the file behind a swipe upload.
+     *
+     *     - **punch_import_id**: required, the upload to download
+     *     - uploads made now give back the exact file that was uploaded
+     *     - older uploads kept no original, so they give an Excel of the swipes still saved under them
+     *     - the file name comes back in the Content-Disposition header
+     */
+    get: operations["get_punch_import_file_api_punches_imports__punch_import_id__file_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -741,6 +791,8 @@ export interface paths {
      *
      *     - **date_from**, **date_to**: required
      *     - **label**: optional, defaults to the date range
+     *     - **view**: optional screen settings such as filters, search, sort and Week or Month view
+     *     - opening the report later brings back exactly that view
      *     - this is the shared version, so settle remark overrides before saving
      *     - later keyword or override changes do not change a saved report
      */
@@ -4884,7 +4936,15 @@ export interface components {
      * @example {
      *       "date_from": "2026-09-01",
      *       "date_to": "2026-09-07",
-     *       "label": "Week 36"
+     *       "label": "Week 36",
+     *       "view": {
+     *         "employees.action_status": "open",
+     *         "employees.finding": "rostered_absent",
+     *         "employees.sort_by": "missed_days",
+     *         "employees.sort_order": "z_to_a",
+     *         "period.leader": "Leader D",
+     *         "trend": "monthly"
+     *       }
      *     }
      */
     SaveReportRequest: {
@@ -4908,6 +4968,21 @@ export interface components {
        * @example Week 36
        */
       label?: string | null;
+      /**
+       * View
+       * @description Filters, search, sort and trend view, restored when the report opens
+       * @example {
+       *       "employees.action_status": "open",
+       *       "employees.finding": "rostered_absent",
+       *       "employees.sort_by": "missed_days",
+       *       "employees.sort_order": "z_to_a",
+       *       "period.leader": "Leader D",
+       *       "trend": "monthly"
+       *     }
+       */
+      view?: {
+        [key: string]: string;
+      };
     };
     /** SavedReportData */
     SavedReportData: {
@@ -4967,6 +5042,21 @@ export interface components {
        * @description When the report was saved
        */
       created_at: string;
+      /**
+       * View
+       * @description Screen settings saved with the report, empty for older reports
+       * @example {
+       *       "employees.action_status": "open",
+       *       "employees.finding": "rostered_absent",
+       *       "employees.sort_by": "missed_days",
+       *       "employees.sort_order": "z_to_a",
+       *       "period.leader": "Leader D",
+       *       "trend": "monthly"
+       *     }
+       */
+      view: {
+        [key: string]: string;
+      };
     };
     /** SavedReportListItem */
     SavedReportListItem: {
@@ -5027,6 +5117,21 @@ export interface components {
        */
       created_at: string;
       /**
+       * View
+       * @description Screen settings saved with the report, empty for older reports
+       * @example {
+       *       "employees.action_status": "open",
+       *       "employees.finding": "rostered_absent",
+       *       "employees.sort_by": "missed_days",
+       *       "employees.sort_order": "z_to_a",
+       *       "period.leader": "Leader D",
+       *       "trend": "monthly"
+       *     }
+       */
+      view: {
+        [key: string]: string;
+      };
+      /**
        * Reviewed
        * @description Employees marked reviewed
        * @example 0
@@ -5061,7 +5166,15 @@ export interface components {
      *           "needs_attention": 44,
      *           "present_days": 25,
      *           "report_id": "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
-     *           "reviewed": 0
+     *           "reviewed": 0,
+     *           "view": {
+     *             "employees.action_status": "open",
+     *             "employees.finding": "rostered_absent",
+     *             "employees.sort_by": "missed_days",
+     *             "employees.sort_order": "z_to_a",
+     *             "period.leader": "Leader D",
+     *             "trend": "monthly"
+     *           }
      *         }
      *       ],
      *       "limit": 50,
@@ -5120,7 +5233,15 @@ export interface components {
      *         "expected_days": 69,
      *         "label": "Week 36",
      *         "present_days": 25,
-     *         "report_id": "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+     *         "report_id": "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+     *         "view": {
+     *           "employees.action_status": "open",
+     *           "employees.finding": "rostered_absent",
+     *           "employees.sort_by": "missed_days",
+     *           "employees.sort_order": "z_to_a",
+     *           "period.leader": "Leader D",
+     *           "trend": "monthly"
+     *         }
      *       },
      *       "message": "Report saved for review",
      *       "success": true
@@ -5795,6 +5916,76 @@ export interface operations {
       };
     };
   };
+  get_roster_version_file_api_roster_versions__roster_version_id__file_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        roster_version_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The uploaded file, or an Excel of its saved rows for older uploads */
+      200: {
+        headers: {
+          /** @description Attachment header with the file name */
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+          "text/csv": string;
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description No roster version with that id */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
   get_roster_employees_api_roster_employees_get: {
     parameters: {
       query?: {
@@ -6168,6 +6359,76 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PayloadTooLargeResponse"];
+        };
+      };
+      /** @description Request validation failed */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValidationErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RateLimitResponse"];
+        };
+      };
+      /** @description Unexpected server error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InternalServerErrorResponse"];
+        };
+      };
+    };
+  };
+  get_punch_import_file_api_punches_imports__punch_import_id__file_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        punch_import_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The uploaded file, or an Excel of its saved rows for older uploads */
+      200: {
+        headers: {
+          /** @description Attachment header with the file name */
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+          "text/csv": string;
+        };
+      };
+      /** @description Authentication failed */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnauthorizedResponse"];
+        };
+      };
+      /** @description No swipe upload with that id */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotFoundResponse"];
         };
       };
       /** @description Request validation failed */

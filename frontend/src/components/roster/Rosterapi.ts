@@ -1,5 +1,6 @@
 import { axiosInstance } from "@/redux/axios";
 import { get } from "@/utils/api";
+import { download } from "@/components/reports/Reportsapi";
 import type { Query, Schema } from "@/types/contracts";
 
 export const rosterApi = {
@@ -23,4 +24,13 @@ export const rosterApi = {
     get("/api/roster/employees", query, signal),
   managers: (query: Query<"/api/roster/managers">, signal?: AbortSignal) =>
     get("/api/roster/managers", query, signal),
+  file: (roster_version_id: string) =>
+    download(
+      () =>
+        axiosInstance.get<Blob>(
+          `/api/roster/versions/${encodeURIComponent(roster_version_id)}/file`,
+          { responseType: "blob" },
+        ),
+      "roster.xlsx",
+    ),
 };

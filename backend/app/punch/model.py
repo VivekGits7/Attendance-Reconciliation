@@ -71,6 +71,30 @@ class PunchImport:
         return cls(**dict(result)) if result else None
 
     @classmethod
+    async def find_by_id(cls, punch_import_id: uuid.UUID) -> "PunchImport | None":
+        result = await execute_query_one(
+            "SELECT * FROM punch_imports WHERE punch_import_id = $1", punch_import_id
+        )
+        return cls(**dict(result)) if result else None
+
+    @classmethod
+    async def save_file(
+        cls, connection: asyncpg.Connection, punch_import_id: uuid.UUID, content: bytes
+    ) -> None:
+        await connection.execute(
+            "INSERT INTO punch_files (punch_import_id, content) VALUES ($1, $2)",
+            punch_import_id,
+            content,
+        )
+
+    @classmethod
+    async def file_content(cls, punch_import_id: uuid.UUID) -> bytes | None:
+        result = await execute_query_one(
+            "SELECT content FROM punch_files WHERE punch_import_id = $1", punch_import_id
+        )
+        return result["content"] if result else None
+
+    @classmethod
     async def create(
         cls,
         connection: asyncpg.Connection,
@@ -218,6 +242,19 @@ class Punch:
             [record.card_name for record in records],
         )
         return int(status.split()[-1])
+
+    @classmethod
+    async def upload_rows(cls, punch_import_id: uuid.UUID) -> list[tuple[object, ...]]:
+        """Rows still tagged with this import, in the access card template columns."""
+        # SQL
+        query = """
+            SELECT employee_code, card_name, NULL AS card_no, attendance_date,
+                   first_punch, last_punch
+            FROM punches
+            WHERE punch_import_id = $1
+            ORDER BY employee_code, attendance_date
+        """
+        return [tuple(row) for row in await execute_query(query, punch_import_id)]
 
     @classmethod
     async def bulk_update(

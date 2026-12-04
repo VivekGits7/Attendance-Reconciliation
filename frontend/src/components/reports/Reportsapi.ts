@@ -5,15 +5,18 @@ import type { Query, Schema } from "@/types/contracts";
 
 export type TemplateSource = Query<"/api/reports/templates">["source"];
 
-async function download(
+export async function download(
   request: () => Promise<AxiosResponse<Blob>>,
   fallbackName: string,
 ) {
   try {
     const response = await request();
     const disposition = String(response.headers["content-disposition"] ?? "");
+    const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1];
     const fileName =
-      disposition.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
+      (encoded && decodeURIComponent(encoded)) ??
+      disposition.match(/filename="([^"]+)"/)?.[1] ??
+      fallbackName;
     const url = URL.createObjectURL(response.data);
     const link = document.createElement("a");
     link.href = url;

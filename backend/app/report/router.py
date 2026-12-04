@@ -576,6 +576,8 @@ async def create_saved_report(
 
     - **date_from**, **date_to**: required
     - **label**: optional, defaults to the date range
+    - **view**: optional screen settings such as filters, search, sort and Week or Month view
+    - opening the report later brings back exactly that view
     - this is the shared version, so settle remark overrides before saving
     - later keyword or override changes do not change a saved report
     """

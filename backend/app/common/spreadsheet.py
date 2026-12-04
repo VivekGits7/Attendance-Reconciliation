@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher, get_close_matches
 from pathlib import PurePath
+from typing import Any
+from urllib.parse import quote
 from zipfile import BadZipFile
 
 from fastapi import UploadFile
@@ -20,6 +22,19 @@ XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml
 CSV_CONTENT_TYPE = "text/csv"
 PDF_CONTENT_TYPE = "application/pdf"
 ZIP_CONTENT_TYPE = "application/zip"
+UPLOAD_FILE_RESPONSE: dict[str, Any] = {
+    "description": "The uploaded file, or an Excel of its saved rows for older uploads",
+    "content": {
+        XLSX_CONTENT_TYPE: {"schema": {"type": "string", "format": "binary"}},
+        CSV_CONTENT_TYPE: {"schema": {"type": "string", "format": "binary"}},
+    },
+    "headers": {
+        "Content-Disposition": {
+            "description": "Attachment header with the file name",
+            "schema": {"type": "string", "example": 'attachment; filename="roster_sep.xlsx"'},
+        }
+    },
+}
 SPREADSHEET_EXTENSIONS = {".xlsx": XLSX_CONTENT_TYPE, ".csv": CSV_CONTENT_TYPE}
 FILE_NAME_MAX_LENGTH = 255
 EXCEL_EPOCH = datetime(1899, 12, 30)
@@ -111,6 +126,39 @@ def spreadsheet_content_type(file_name: str) -> str:
     if content_type is None:
         raise BadRequestException("Upload an xlsx or csv file")
     return content_type
+
+
+def attachment_header(file_name: str) -> str:
+    # Header values must be latin-1, so non-ASCII names ride in filename* and get an ASCII fallback.
+    fallback = file_name.encode("ascii", "ignore").decode().replace('"', "").strip() or "download"
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(file_name)}"
+
+
+def saved_rows_name(file_name: str) -> str:
+    return f"{PurePath(file_name).stem}_saved_rows.xlsx"
+
+
+def stored_upload(file_name: str, content: bytes) -> UploadedSheet:
+    return UploadedSheet(
+        file_name=file_name, content_type=spreadsheet_content_type(file_name), data=content
+    )
+
+
+def rows_workbook(template: "SheetTemplate", file_name: str, rows: list[tuple]) -> UploadedSheet:
+    """Saved rows laid out like the upload template, for uploads made before files were kept."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = template.sheet_title
+    _column_sheet(sheet, template)
+    for row in rows:
+        sheet.append(row)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return UploadedSheet(
+        file_name=saved_rows_name(file_name),
+        content_type=XLSX_CONTENT_TYPE,
+        data=buffer.getvalue(),
+    )
 
 
 async def read_upload(upload: UploadFile, max_bytes: int) -> UploadedSheet:

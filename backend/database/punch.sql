@@ -37,3 +37,10 @@ CREATE INDEX IF NOT EXISTS punches_date_code_idx
 
 CREATE INDEX IF NOT EXISTS punches_import_idx
     ON punches (punch_import_id);
+
+-- The original upload, kept so HR can download exactly what was imported.
+CREATE TABLE IF NOT EXISTS punch_files (
+    punch_import_id UUID PRIMARY KEY REFERENCES punch_imports(punch_import_id) ON DELETE CASCADE,
+    content BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);

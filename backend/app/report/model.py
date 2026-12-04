@@ -32,6 +32,7 @@ class Report:
         self.unmatched_codes = kwargs.get("unmatched_codes")
         self.swipe_only = kwargs.get("swipe_only")
         self.rules_version = kwargs.get("rules_version")
+        self.view = kwargs.get("view")
         self.created_by = kwargs.get("created_by")
         self.created_by_name = kwargs.get("created_by_name")
         self.created_at = kwargs.get("created_at")
@@ -50,6 +51,11 @@ class Report:
             (date.fromisoformat(item["holiday_date"]), str(item["description"])) for item in items
         ]
 
+    @property
+    def view_settings(self) -> dict[str, str]:
+        raw = self.view
+        return json.loads(raw) if isinstance(raw, str) else dict(raw or {})  # type: ignore[call-overload]
+
     @classmethod
     async def find_by_id(cls, report_id: uuid.UUID) -> "Report | None":
         result = await execute_query_one("SELECT * FROM reports WHERE report_id = $1", report_id)
@@ -65,14 +71,15 @@ class Report:
         holidays: list[tuple[date, str]],
         unmatched_codes: int,
         swipe_only: list[EmployeeResult],
+        view: dict[str, str],
         created_by: uuid.UUID,
     ) -> "Report":
         # SQL
         query = """
             INSERT INTO reports (
-                label, date_from, date_to, holidays, unmatched_codes, swipe_only, created_by
+                label, date_from, date_to, holidays, unmatched_codes, swipe_only, view, created_by
             )
-            VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7)
+            VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7::jsonb, $8)
             RETURNING *
         """
         holiday_json = json.dumps(
@@ -86,6 +93,7 @@ class Report:
             holiday_json,
             unmatched_codes,
             dump_swipe_only(swipe_only),
+            json.dumps(view),
             created_by,
         )
         return cls(**dict(result))

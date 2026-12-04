@@ -473,6 +473,45 @@ class TestSavedReports:
 
         assert response.status_code == 400
 
+    async def test_saved_report_keeps_the_screen_view(
+        self, client: httpx.AsyncClient, auth_headers: dict, db_conn: asyncpg.Connection
+    ) -> None:
+        await seed_week(client, auth_headers)
+        view = {
+            "period.leader": "Leader D",
+            "employees.finding": "rostered_absent",
+            "employees.action_status": "open",
+            "employees.search": "Employee",
+            "employees.sort_by": "missed_days",
+            "employees.sort_order": "z_to_a",
+            "trend": "monthly",
+        }
+
+        saved = await save_report(client, auth_headers, view=view)
+        await db_conn.execute(
+            "INSERT INTO reports (label, date_from, date_to, created_by) "
+            "SELECT 'Older', date_from, date_to, created_by FROM reports"
+        )
+        listed = await get(client, "/api/reports", auth_headers, sort_order="a_to_z")
+
+        assert saved.json()["data"]["view"] == view
+        by_label = {item["label"]: item["view"] for item in listed.json()["data"]}
+        assert by_label["2026-09-07 to 2026-09-13"] == view
+        assert by_label["Older"] == {}
+
+    @pytest.mark.parametrize(
+        "view",
+        [{"period.report_id; DROP": "x"}, {"other": "x"}, {"trend": "x" * 501}],
+    )
+    async def test_saved_report_rejects_unknown_view_settings(
+        self, client: httpx.AsyncClient, auth_headers: dict, view: dict
+    ) -> None:
+        await seed_week(client, auth_headers)
+
+        response = await save_report(client, auth_headers, view=view)
+
+        assert response.status_code == 422
+
 
 class TestReviews:
     async def test_review_flow(self, client: httpx.AsyncClient, auth_headers: dict) -> None:

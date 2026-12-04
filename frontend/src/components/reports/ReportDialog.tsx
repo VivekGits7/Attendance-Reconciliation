@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Download, Check } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
+import { captureView } from "@/components/reports/savedView";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/dialog";
 import { ErrorNotice, Field, Input } from "@/components/ui/primitives";
@@ -123,6 +124,7 @@ export function ReportDialog({
                   date_from: scope.date_from,
                   date_to: scope.date_to,
                   label: name.trim() || null,
+                  view: captureView(params),
                 });
                 onSaved(response.data);
                 showToast("Report saved. You can now record HR reviews.");
@@ -181,6 +183,15 @@ export function ReportDialog({
                 This becomes the shared version of the period, so settle remark
                 decisions first. It keeps attendance for all teams as it is now,
                 and manager packs are made from it.
+              </p>
+              <p className="text-xs leading-5 text-muted-foreground">
+                Opening it later brings back this view:{" "}
+                {[
+                  scope.manager_name && `Manager: ${scope.manager_name}`,
+                  ...applied,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             </>
           ) : (

@@ -74,6 +74,10 @@ export const contract: Record<string, EndpointContract> = {
       },
     ],
   },
+  "GET /api/roster/versions/{roster_version_id}/file": {
+    summary: "Download a roster upload",
+    filters: [],
+  },
   "GET /api/roster/employees": {
     summary: "List roster employees",
     filters: [
@@ -287,6 +291,10 @@ export const contract: Record<string, EndpointContract> = {
         min: 0,
       },
     ],
+  },
+  "GET /api/punches/imports/{punch_import_id}/file": {
+    summary: "Download a swipe upload",
+    filters: [],
   },
   "GET /api/punches": {
     summary: "List punch records",

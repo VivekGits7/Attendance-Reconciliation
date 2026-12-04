@@ -12,6 +12,7 @@ from app.common import (
     SortOrder,
     Weekday,
 )
+from app.common.spreadsheet import UPLOAD_FILE_RESPONSE, attachment_header
 from app.error import AppException, DatabaseException
 from app.limiter import limiter
 from app.logger import get_logger
@@ -31,6 +32,7 @@ from app.roster.service import (
     list_versions,
     preview_roster,
     save_roster,
+    version_file,
 )
 
 logger = get_logger(__name__)
@@ -181,6 +183,47 @@ async def get_roster_versions(
         raise
     except Exception as error:
         logger.error("Roster version list failed: %s", error)
+        raise DatabaseException() from error
+
+
+@router.get(
+    "/versions/{roster_version_id}/file",
+    response_class=Response,
+    summary="Download a roster upload",
+    responses={
+        **COMMON_ERROR_RESPONSES,
+        200: UPLOAD_FILE_RESPONSE,
+        404: {"model": NotFoundResponse, "description": "No roster version with that id"},
+    },
+)
+@limiter.limit("30/minute")
+async def get_roster_version_file(
+    request: Request,
+    roster_version_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """
+    Download the file behind a roster version.
+
+    - **roster_version_id**: required, the version to download
+    - versions saved now give back the exact file that was uploaded
+    - older versions kept no original, so they give an Excel of the saved rows in the upload layout
+    - the file name comes back in the Content-Disposition header
+    """
+    try:
+        upload = await version_file(roster_version_id)
+        return Response(
+            content=upload.data,
+            media_type=upload.content_type,
+            headers={
+                "Content-Disposition": attachment_header(upload.file_name),
+                "Cache-Control": "no-store",
+            },
+        )
+    except (HTTPException, AppException):
+        raise
+    except Exception as error:
+        logger.error("Roster file download failed: %s", error)
         raise DatabaseException() from error
 
 

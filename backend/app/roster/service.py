@@ -11,7 +11,15 @@ from app.common.audit import record_event
 from app.common.dates import local_today
 from app.common.enums import AuditAction, AuditEntity, SortOrder, Weekday
 from app.common.schemas import FileIssueData
-from app.common.spreadsheet import FileIssue, file_sha256, read_sheets, read_upload
+from app.common.spreadsheet import (
+    FileIssue,
+    UploadedSheet,
+    file_sha256,
+    read_sheets,
+    read_upload,
+    rows_workbook,
+    stored_upload,
+)
 from app.config import settings
 from app.database import transaction
 from app.error import BadRequestException, DatabaseException, NotFoundException
@@ -29,6 +37,7 @@ from app.roster.schemas import (
     RosterVersionListItem,
 )
 from app.roster.utils import (
+    ROSTER_TEMPLATE,
     ParsedRoster,
     RosterRow,
     RosterSnapshot,
@@ -36,6 +45,7 @@ from app.roster.utils import (
     manager_count,
     parse_roster,
     plan_changes,
+    upload_row,
 )
 
 
@@ -43,6 +53,7 @@ from app.roster.utils import (
 class LoadedRoster:
     file_name: str
     file_hash: str
+    data: bytes
     parsed: ParsedRoster
 
 
@@ -78,6 +89,7 @@ async def load_roster_file(file: UploadFile) -> LoadedRoster:
     return LoadedRoster(
         file_name=uploaded.file_name,
         file_hash=file_sha256(uploaded.data),
+        data=uploaded.data,
         parsed=parsed,
     )
 
@@ -173,6 +185,11 @@ async def save_roster(
                 version.roster_version_id,  # type: ignore[arg-type]
                 employees,
             )
+            await RosterVersion.save_file(
+                connection,
+                version.roster_version_id,  # type: ignore[arg-type]
+                loaded.data,
+            )
             await record_event(
                 AuditAction.ROSTER_VERSION_CREATED,
                 AuditEntity.ROSTER_VERSION,
@@ -191,6 +208,18 @@ async def save_roster(
     if existing is None:
         raise DatabaseException("Could not load the saved roster version")
     return version_data(existing, duplicate=True), False
+
+
+async def version_file(roster_version_id: uuid.UUID) -> UploadedSheet:
+    version = await RosterVersion.find_by_id(roster_version_id)
+    if version is None:
+        raise NotFoundException("Roster version not found")
+    file_name = str(version.file_name)
+    content = await RosterVersion.file_content(roster_version_id)
+    if content is not None:
+        return stored_upload(file_name, content)
+    rows = await RosterEmployee.for_version(roster_version_id)
+    return rows_workbook(ROSTER_TEMPLATE, file_name, [upload_row(row) for row in rows])
 
 
 async def list_versions(

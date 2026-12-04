@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import { punchApi } from "@/components/punches/Punchesapi";
 import { rosterApi } from "@/components/roster/Rosterapi";
 import { WeekStrip } from "@/components/roster/WeekStrip";
@@ -7,6 +7,32 @@ import { Badge } from "@/components/ui/primitives";
 import { ResourceList, usePinnedFilter } from "@/components/ui/resourceList";
 import { TabView } from "@/components/ui/tabs";
 import { display } from "@/utils/format";
+import { errorMessage } from "@/redux/axios";
+import { showToast } from "@/utils/toast";
+
+function DownloadFile({ load }: { load: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="inline-link history-link"
+      disabled={busy}
+      title="Download the uploaded file. Older uploads give an Excel of the saved rows."
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await load();
+        } catch (reason) {
+          showToast(errorMessage(reason), "error");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Download size={14} /> {busy ? "Downloading…" : "Download"}
+    </button>
+  );
+}
 
 export default function SourceRecords({ revision }: { revision: number }) {
   const [tab, setTab] = useState("employees");
@@ -26,7 +52,8 @@ export default function SourceRecords({ revision }: { revision: number }) {
               value: "employees",
               label: "Employees",
               info: {
-                means: "Everyone on the roster in force, with their manager, office days and remark.",
+                means:
+                  "Everyone on the roster in force, with their manager, office days and remark.",
                 use: "Check a person's office days before questioning an absence.",
               },
               content: (
@@ -108,20 +135,25 @@ export default function SourceRecords({ revision }: { revision: number }) {
                   ]}
                   rowKey={(row) => row.roster_version_id}
                   actions={(row) => (
-                    <button
-                      type="button"
-                      className="inline-link history-link"
-                      onClick={() => {
-                        pinEmployees(
-                          "roster_version_id",
-                          row.roster_version_id,
-                          `employees from ${row.file_name}`,
-                        );
-                        setTab("employees");
-                      }}
-                    >
-                      View employees <ArrowRight size={14} />
-                    </button>
+                    <>
+                      <DownloadFile
+                        load={() => rosterApi.file(row.roster_version_id)}
+                      />
+                      <button
+                        type="button"
+                        className="inline-link history-link"
+                        onClick={() => {
+                          pinEmployees(
+                            "roster_version_id",
+                            row.roster_version_id,
+                            `employees from ${row.file_name}`,
+                          );
+                          setTab("employees");
+                        }}
+                      >
+                        View employees <ArrowRight size={14} />
+                      </button>
+                    </>
                   )}
                 />
               ),
@@ -130,7 +162,8 @@ export default function SourceRecords({ revision }: { revision: number }) {
               value: "managers",
               label: "Managers",
               info: {
-                means: "Each reporting manager on the roster and the size of their team.",
+                means:
+                  "Each reporting manager on the roster and the size of their team.",
                 use: "Spot the same manager spelled two ways before sending manager packs.",
               },
               content: (
@@ -152,7 +185,8 @@ export default function SourceRecords({ revision }: { revision: number }) {
               value: "swipes",
               label: "Swipes",
               info: {
-                means: "Every saved card swipe, with the first and last time per person per day.",
+                means:
+                  "Every saved card swipe, with the first and last time per person per day.",
                 use: "Check what the card system recorded for someone on a given date.",
               },
               content: (
@@ -184,7 +218,8 @@ export default function SourceRecords({ revision }: { revision: number }) {
               value: "imports",
               label: "Swipe uploads",
               info: {
-                means: "Every swipe file uploaded, with the days added and duplicates skipped.",
+                means:
+                  "Every swipe file uploaded, with the days added and duplicates skipped.",
                 use: "Confirm each month's file went in once and covered the full period.",
               },
               content: (
@@ -204,20 +239,25 @@ export default function SourceRecords({ revision }: { revision: number }) {
                   ]}
                   rowKey={(row) => row.punch_import_id}
                   actions={(row) => (
-                    <button
-                      type="button"
-                      className="inline-link history-link"
-                      onClick={() => {
-                        pinSwipes(
-                          "punch_import_id",
-                          row.punch_import_id,
-                          `swipes from ${row.file_name}`,
-                        );
-                        setTab("swipes");
-                      }}
-                    >
-                      View swipes <ArrowRight size={14} />
-                    </button>
+                    <>
+                      <DownloadFile
+                        load={() => punchApi.file(row.punch_import_id)}
+                      />
+                      <button
+                        type="button"
+                        className="inline-link history-link"
+                        onClick={() => {
+                          pinSwipes(
+                            "punch_import_id",
+                            row.punch_import_id,
+                            `swipes from ${row.file_name}`,
+                          );
+                          setTab("swipes");
+                        }}
+                      >
+                        View swipes <ArrowRight size={14} />
+                      </button>
+                    </>
                   )}
                 />
               ),
@@ -226,7 +266,8 @@ export default function SourceRecords({ revision }: { revision: number }) {
               value: "unmatched",
               label: "Codes not on roster",
               info: {
-                means: "Card codes that swiped but are not on the roster, so they count toward nobody.",
+                means:
+                  "Card codes that swiped but are not on the roster, so they count toward nobody.",
                 use: "Add real employees to the roster. Visitors and contractors can be left out.",
               },
               content: (

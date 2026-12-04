@@ -192,6 +192,23 @@ class RosterVersion:
         rows, total = await paginate(base_query, filters, order, limit, offset)
         return [cls(**dict(row)) for row in rows], total
 
+    @classmethod
+    async def save_file(
+        cls, connection: asyncpg.Connection, roster_version_id: uuid.UUID, content: bytes
+    ) -> None:
+        await connection.execute(
+            "INSERT INTO roster_files (roster_version_id, content) VALUES ($1, $2)",
+            roster_version_id,
+            content,
+        )
+
+    @classmethod
+    async def file_content(cls, roster_version_id: uuid.UUID) -> bytes | None:
+        result = await execute_query_one(
+            "SELECT content FROM roster_files WHERE roster_version_id = $1", roster_version_id
+        )
+        return result["content"] if result else None
+
     def to_dict(self) -> dict[str, object]:
         return {
             "roster_version_id": str(self.roster_version_id),

@@ -8,10 +8,17 @@ from app.auth import User
 from app.common.audit import record_event
 from app.common.enums import AuditAction, AuditEntity, SortOrder
 from app.common.schemas import FileIssueData
-from app.common.spreadsheet import file_sha256, read_rows, read_upload
+from app.common.spreadsheet import (
+    UploadedSheet,
+    file_sha256,
+    read_rows,
+    read_upload,
+    rows_workbook,
+    stored_upload,
+)
 from app.config import settings
 from app.database import transaction
-from app.error import BadRequestException
+from app.error import BadRequestException, NotFoundException
 from app.punch.enums import PunchImportSortBy, PunchSortBy, UnmatchedSortBy
 from app.punch.model import Punch, PunchImport
 from app.punch.schemas import (
@@ -24,7 +31,7 @@ from app.punch.schemas import (
     UnmatchedItem,
     UnmatchedPreviewItem,
 )
-from app.punch.utils import ParsedPunches, parse_punches, plan_import
+from app.punch.utils import PUNCH_TEMPLATE, ParsedPunches, parse_punches, plan_import
 
 PUNCH_IMPORT_LOCK_KEY = 8142031
 
@@ -33,6 +40,7 @@ PUNCH_IMPORT_LOCK_KEY = 8142031
 class LoadedPunches:
     file_name: str
     file_hash: str
+    data: bytes
     parsed: ParsedPunches
 
 
@@ -55,6 +63,7 @@ async def load_punch_file(file: UploadFile) -> LoadedPunches:
     return LoadedPunches(
         file_name=uploaded.file_name,
         file_hash=file_sha256(uploaded.data),
+        data=uploaded.data,
         parsed=parsed,
     )
 
@@ -143,6 +152,11 @@ async def import_punches(user: User, file: UploadFile) -> tuple[PunchImportData,
                     date_to,
                     actor,
                 )
+                await PunchImport.save_file(
+                    connection,
+                    punch_import.punch_import_id,  # type: ignore[arg-type]
+                    loaded.data,
+                )
             added = await Punch.bulk_create(
                 connection,
                 punch_import.punch_import_id,  # type: ignore[arg-type]
@@ -171,6 +185,18 @@ async def import_punches(user: User, file: UploadFile) -> tuple[PunchImportData,
             )
             result = import_data(punch_import, duplicate is not None, added, plan.skipped, updated)
     return result, duplicate is None
+
+
+async def import_file(punch_import_id: uuid.UUID) -> UploadedSheet:
+    punch_import = await PunchImport.find_by_id(punch_import_id)
+    if punch_import is None:
+        raise NotFoundException("Swipe upload not found")
+    file_name = str(punch_import.file_name)
+    content = await PunchImport.file_content(punch_import_id)
+    if content is not None:
+        return stored_upload(file_name, content)
+    rows = await Punch.upload_rows(punch_import_id)
+    return rows_workbook(PUNCH_TEMPLATE, file_name, rows)
 
 
 def import_data(

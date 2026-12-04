@@ -46,3 +46,10 @@ CREATE INDEX IF NOT EXISTS roster_employees_code_idx
 
 CREATE INDEX IF NOT EXISTS roster_employees_manager_idx
     ON roster_employees (roster_version_id, manager_name);
+
+-- The original upload, kept so HR can download exactly what was saved.
+CREATE TABLE IF NOT EXISTS roster_files (
+    roster_version_id UUID PRIMARY KEY REFERENCES roster_versions(roster_version_id) ON DELETE CASCADE,
+    content BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);

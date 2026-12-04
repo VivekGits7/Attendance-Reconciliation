@@ -16,6 +16,7 @@ import {
 } from "@/components/reports/ReportDialog";
 import { ManagerPacksDialog } from "@/components/reports/ManagerPacksDialog";
 import { SavedReportInput } from "@/components/reports/SavedReportInput";
+import { applyView } from "@/components/reports/savedView";
 import {
   AttendanceTable,
   ExceptionFilters,
@@ -58,7 +59,7 @@ export default function Dashboard() {
   const { draft, error, update } = useAutoFilters(scope, setScope, (next) => {
     queryFor("/api/reports/dashboard", next);
   });
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const datesPicked =
     params.has("period.date_from") || Boolean(params.get("period.report_id"));
   const imports = useResource(
@@ -118,12 +119,7 @@ export default function Dashboard() {
       }
     : scope;
   const selectReport = (report: Schema<"SavedReportData">) => {
-    setScope({
-      ...scope,
-      report_id: report.report_id,
-      date_from: report.date_from,
-      date_to: report.date_to,
-    });
+    setParams((previous) => applyView(previous, report), { replace: true });
     setHistoryOpen(false);
   };
   return (

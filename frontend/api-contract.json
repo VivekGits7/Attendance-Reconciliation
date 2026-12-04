@@ -522,6 +522,111 @@
         }
       }
     },
+    "/api/roster/versions/{roster_version_id}/file": {
+      "get": {
+        "tags": [
+          "Roster"
+        ],
+        "summary": "Download a roster upload",
+        "description": "Download the file behind a roster version.\n\n- **roster_version_id**: required, the version to download\n- versions saved now give back the exact file that was uploaded\n- older versions kept no original, so they give an Excel of the saved rows in the upload layout\n- the file name comes back in the Content-Disposition header",
+        "operationId": "get_roster_version_file_api_roster_versions__roster_version_id__file_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "roster_version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Roster Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The uploaded file, or an Excel of its saved rows for older uploads",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment header with the file name",
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=\"roster_sep.xlsx\""
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No roster version with that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/roster/employees": {
       "get": {
         "tags": [
@@ -1336,6 +1441,111 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InternalServerErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/punches/imports/{punch_import_id}/file": {
+      "get": {
+        "tags": [
+          "Punches"
+        ],
+        "summary": "Download a swipe upload",
+        "description": "Download the file behind a swipe upload.\n\n- **punch_import_id**: required, the upload to download\n- uploads made now give back the exact file that was uploaded\n- older uploads kept no original, so they give an Excel of the swipes still saved under them\n- the file name comes back in the Content-Disposition header",
+        "operationId": "get_punch_import_file_api_punches_imports__punch_import_id__file_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "punch_import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Punch Import Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The uploaded file, or an Excel of its saved rows for older uploads",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment header with the file name",
+                "schema": {
+                  "type": "string",
+                  "example": "attachment; filename=\"roster_sep.xlsx\""
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No swipe upload with that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundResponse"
                 }
               }
             }
@@ -4820,7 +5030,7 @@
           "Reports"
         ],
         "summary": "Save a report for review",
-        "description": "Snapshot a period so HR can review it. Later punches or holiday edits never change it.\n\n- **date_from**, **date_to**: required\n- **label**: optional, defaults to the date range\n- this is the shared version, so settle remark overrides before saving\n- later keyword or override changes do not change a saved report",
+        "description": "Snapshot a period so HR can review it. Later punches or holiday edits never change it.\n\n- **date_from**, **date_to**: required\n- **label**: optional, defaults to the date range\n- **view**: optional screen settings such as filters, search, sort and Week or Month view\n- opening the report later brings back exactly that view\n- this is the shared version, so settle remark overrides before saving\n- later keyword or override changes do not change a saved report",
         "operationId": "create_saved_report_api_reports_post",
         "security": [
           {
@@ -12416,6 +12626,24 @@
             "examples": [
               "Week 36"
             ]
+          },
+          "view": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "View",
+            "description": "Filters, search, sort and trend view, restored when the report opens",
+            "examples": [
+              {
+                "employees.action_status": "open",
+                "employees.finding": "rostered_absent",
+                "employees.sort_by": "missed_days",
+                "employees.sort_order": "z_to_a",
+                "period.leader": "Leader D",
+                "trend": "monthly"
+              }
+            ]
           }
         },
         "type": "object",
@@ -12427,7 +12655,15 @@
         "example": {
           "date_from": "2026-09-01",
           "date_to": "2026-09-07",
-          "label": "Week 36"
+          "label": "Week 36",
+          "view": {
+            "employees.action_status": "open",
+            "employees.finding": "rostered_absent",
+            "employees.sort_by": "missed_days",
+            "employees.sort_order": "z_to_a",
+            "period.leader": "Leader D",
+            "trend": "monthly"
+          }
         }
       },
       "SavedReportData": {
@@ -12510,6 +12746,24 @@
             "format": "date-time",
             "title": "Created At",
             "description": "When the report was saved"
+          },
+          "view": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "View",
+            "description": "Screen settings saved with the report, empty for older reports",
+            "examples": [
+              {
+                "employees.action_status": "open",
+                "employees.finding": "rostered_absent",
+                "employees.sort_by": "missed_days",
+                "employees.sort_order": "z_to_a",
+                "period.leader": "Leader D",
+                "trend": "monthly"
+              }
+            ]
           }
         },
         "type": "object",
@@ -12522,7 +12776,8 @@
           "expected_days",
           "present_days",
           "compliance",
-          "created_at"
+          "created_at",
+          "view"
         ],
         "title": "SavedReportData"
       },
@@ -12607,6 +12862,24 @@
             "title": "Created At",
             "description": "When the report was saved"
           },
+          "view": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "View",
+            "description": "Screen settings saved with the report, empty for older reports",
+            "examples": [
+              {
+                "employees.action_status": "open",
+                "employees.finding": "rostered_absent",
+                "employees.sort_by": "missed_days",
+                "employees.sort_order": "z_to_a",
+                "period.leader": "Leader D",
+                "trend": "monthly"
+              }
+            ]
+          },
           "reviewed": {
             "type": "integer",
             "title": "Reviewed",
@@ -12643,6 +12916,7 @@
           "present_days",
           "compliance",
           "created_at",
+          "view",
           "reviewed",
           "needs_attention",
           "created_by"
@@ -12724,7 +12998,15 @@
               "needs_attention": 44,
               "present_days": 25,
               "report_id": "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
-              "reviewed": 0
+              "reviewed": 0,
+              "view": {
+                "employees.action_status": "open",
+                "employees.finding": "rostered_absent",
+                "employees.sort_by": "missed_days",
+                "employees.sort_order": "z_to_a",
+                "period.leader": "Leader D",
+                "trend": "monthly"
+              }
             }
           ],
           "limit": 50,
@@ -12774,7 +13056,15 @@
             "expected_days": 69,
             "label": "Week 36",
             "present_days": 25,
-            "report_id": "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d"
+            "report_id": "2d4f6a8c-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "view": {
+              "employees.action_status": "open",
+              "employees.finding": "rostered_absent",
+              "employees.sort_by": "missed_days",
+              "employees.sort_order": "z_to_a",
+              "period.leader": "Leader D",
+              "trend": "monthly"
+            }
           },
           "message": "Report saved for review",
           "success": true
