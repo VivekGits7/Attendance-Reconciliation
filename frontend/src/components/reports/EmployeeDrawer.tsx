@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarDays, CheckCircle2, MessageSquareText } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
-import { DayCalendar } from "@/components/reports/DayCalendar";
+import { AttendanceBreakdown } from "@/components/reports/AttendanceBreakdown";
 import { RemarkDecisionDialog } from "@/components/remarks/RemarkDecisionDialog";
 import {
   CATEGORY_LABELS,
@@ -59,26 +59,6 @@ export function EmployeeDrawer({
     ["Level", employee.level],
     ["Office", employee.office_location],
   ].filter(([, value]) => value);
-  const dayCount = (status: (typeof days)[number]["status"]) =>
-    days.filter((day) => day.status === status).length;
-  // Day types the calendar shows that the attendance numbers above do not cover.
-  const dayTypes = [
-    ["Off days", dayCount("not_scheduled")],
-    ["Weekends", dayCount("weekend")],
-    ["Holidays", dayCount("holiday")],
-    ["Extra days", dayCount("unrostered_present")],
-  ].filter(([, count]) => count);
-  const stats = [
-    ["Rostered", employee.scheduled_days],
-    ["Present", employee.recorded_days],
-    ["Absent", employee.missed_days],
-    ["Excused", employee.excused_days],
-    [
-      "Compliance",
-      employee.compliance === null ? "—" : `${employee.compliance.toFixed(1)}%`,
-    ],
-    ...dayTypes,
-  ];
   return (
     <Drawer
       open
@@ -92,18 +72,9 @@ export function EmployeeDrawer({
     >
       <section className="drawer-section">
         <h3>
-          <CalendarDays size={15} className="text-primary" /> Day by day
+          <CalendarDays size={15} className="text-primary" /> Attendance
         </h3>
-        {employee.on_roster ? (
-          <dl className="kpi-strip drawer-kpis">
-            {stats.map(([name, value]) => (
-              <div className="kpi" key={String(name)}>
-                <dt title={String(name)}>{name}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
+        {!employee.on_roster && (
           <p className="drawer-note">
             This code has {employee.swipe_days} days of swipes but no row on
             the roster, so it counts toward nobody's compliance.
@@ -114,7 +85,7 @@ export function EmployeeDrawer({
         ) : resource.error ? (
           <ErrorNotice error={resource.error} retry={resource.refresh} />
         ) : (
-          <DayCalendar days={days} />
+          <AttendanceBreakdown employee={employee} days={days} />
         )}
       </section>
       {attributes.length > 0 && (

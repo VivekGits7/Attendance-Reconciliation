@@ -701,102 +701,12 @@
   .workspace-modal {
     animation: dialog-enter 0.18s ease-out;
   }
-  .day-calendar {
-    display: grid;
-    gap: 18px;
-  }
-  .day-month h4 {
-    margin-bottom: 8px;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .day-grid {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 6px;
-  }
   .day-weekday {
     padding-bottom: 2px;
     font-size: 10px;
     font-weight: 500;
     color: var(--muted-foreground);
     text-align: center;
-  }
-  .day-tile {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-height: 74px;
-    padding: 7px 8px;
-    border-radius: 8px;
-    border: 1px solid var(--tile-line);
-    background: var(--tile-bg);
-    color: var(--foreground);
-    min-width: 0;
-  }
-  .status-present {
-    --tile-bg: var(--green-soft);
-    --tile-line: color-mix(in srgb, var(--green) 28%, transparent);
-    --tile-ink: var(--green);
-  }
-  .status-absent {
-    --tile-bg: var(--amber-soft);
-    --tile-line: color-mix(in srgb, var(--amber) 32%, transparent);
-    --tile-ink: var(--amber);
-  }
-  .status-holiday {
-    --tile-bg: var(--lavender);
-    --tile-line: color-mix(in srgb, var(--primary) 25%, transparent);
-    --tile-ink: var(--primary);
-  }
-  .status-not_scheduled,
-  .status-weekend,
-  .status-not_on_roster {
-    --tile-bg: var(--surface);
-    --tile-line: var(--border);
-    --tile-ink: var(--muted-foreground);
-  }
-  .status-weekend {
-    --tile-bg: var(--muted);
-  }
-  .status-excused {
-    --tile-bg: var(--lavender);
-    --tile-line: color-mix(in srgb, var(--primary) 25%, transparent);
-    --tile-ink: var(--primary);
-  }
-  .status-unrostered_present {
-    --tile-bg: var(--blue-soft);
-    --tile-line: color-mix(in srgb, var(--blue) 30%, transparent);
-    --tile-ink: var(--blue);
-  }
-  .status-not_on_roster {
-    --tile-line: var(--border);
-    border-style: dashed;
-  }
-  .day-number {
-    font-size: 13px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .day-status {
-    overflow: hidden;
-    font-size: 10.5px;
-    font-weight: 500;
-    color: var(--tile-ink);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .day-times {
-    display: grid;
-    margin-top: auto;
-    font-size: 10px;
-    line-height: 1.35;
-    color: var(--muted-foreground);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .day-blank {
-    min-height: 74px;
   }
   /* One joined week bar: office days filled, the rest left faint. */
   .week-strip {
@@ -880,20 +790,6 @@
   }
 }
 @media (max-width: 800px) {
-  .day-grid {
-    gap: 4px;
-  }
-  .day-tile,
-  .day-blank {
-    min-height: 48px;
-  }
-  .day-tile {
-    padding: 5px;
-  }
-  .day-status,
-  .day-times {
-    display: none;
-  }
   .workspace-container {
     padding-inline: 22px;
   }
@@ -1654,12 +1550,236 @@
     color: var(--muted-foreground);
     overflow-wrap: anywhere;
   }
-  .workspace-drawer .day-tile {
-    min-height: 62px;
-    padding: 5px 6px;
+  .attendance-breakdown {
+    display: grid;
+    gap: 20px;
   }
-  .workspace-drawer .day-times {
-    font-size: 9.5px;
+  .attendance-breakdown h4 {
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .month-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-block: 4px;
+    font-size: 12.5px;
+  }
+  .month-list li + li {
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .month-list strong {
+    font-weight: 600;
+  }
+  .month-days {
+    color: var(--muted-foreground);
+  }
+  .month-list > li > :last-child {
+    margin-left: auto;
+  }
+  /* Plain week totals: no tone, so the colour stays on the days below. */
+  .week-boxes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: 6px;
+  }
+  .week-boxes li {
+    display: grid;
+    gap: 2px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--muted) 45%, var(--surface));
+  }
+  .week-boxes li > span {
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+  }
+  .week-boxes strong {
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .exceptions-box {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .period-exceptions {
+    display: grid;
+    gap: 6px;
+  }
+  .period-exceptions > div {
+    display: grid;
+    grid-template-columns: 96px 52px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .period-exceptions dt {
+    font-weight: 500;
+    color: var(--foreground);
+  }
+  .period-count {
+    font-weight: 600;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  /* Tones only set colours; the grid cell and the legend chip both read them. */
+  .day-present {
+    --cell-bg: var(--green-soft);
+    --cell-ink: var(--green);
+  }
+  .day-absent {
+    --cell-bg: var(--red-soft);
+    --cell-ink: var(--red);
+  }
+  .day-unrostered {
+    --cell-bg: var(--blue-soft);
+    --cell-ink: var(--blue);
+  }
+  .day-excused {
+    --cell-bg: var(--lavender);
+    --cell-ink: var(--primary);
+  }
+  .day-off {
+    --cell-bg: color-mix(in srgb, var(--muted) 50%, var(--surface));
+    --cell-ink: var(--foreground);
+  }
+  .status-chip {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--cell-bg);
+    color: var(--cell-ink);
+    font-weight: 600;
+  }
+  .days-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .attendance-breakdown .days-heading h4 {
+    margin-bottom: 0;
+  }
+  /* Narrow drawers scroll the sheet sideways instead of crushing the labels. */
+  .day-views {
+    display: grid;
+    gap: 16px;
+    overflow-x: auto;
+  }
+  .day-sheet {
+    width: 100%;
+    min-width: 470px;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 11px;
+  }
+  .day-sheet caption {
+    padding-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+  }
+  .day-sheet th,
+  .day-sheet td {
+    padding: 7px 6px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  .day-sheet tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+  .day-sheet tr > :first-child {
+    padding-left: 10px;
+  }
+  .day-sheet thead th {
+    padding-block: 6px;
+    background: color-mix(in srgb, var(--muted) 65%, var(--surface));
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+  .day-sheet .week-col {
+    width: 70px;
+  }
+  .day-sheet .rate-col {
+    width: 68px;
+  }
+  .day-sheet .compliance-cell {
+    width: 54px;
+  }
+  .week-label {
+    display: grid;
+    line-height: 1.3;
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .week-label strong {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .day-mark {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+  .day-mark-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .day-mark.quiet {
+    color: var(--muted-foreground);
+  }
+  .day-mark-note {
+    overflow: hidden;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .day-sheet.calendar td {
+    height: 58px;
+  }
+  .day-sheet td.toned {
+    background: var(--cell-bg);
+    color: var(--cell-ink);
+  }
+  .day-sheet td.toned .day-mark-label {
+    font-weight: 600;
+  }
+  /* Secondary text on a tint is darkened from the same hue, never plain grey. */
+  .day-sheet td.toned .day-mark-note,
+  .day-sheet td.toned .day-number {
+    color: color-mix(in srgb, var(--cell-ink) 60%, var(--foreground));
+  }
+  .day-sheet td.day-off .day-mark-note,
+  .day-sheet td.day-off .day-number {
+    color: var(--muted-foreground);
+  }
+  .day-number {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
   }
 
   .date-pick-grid {
@@ -2222,25 +2342,6 @@
   .pack-step button {
     padding-inline: 12px;
     font-size: 12px;
-  }
-  /* One row on desktop, however many day counts there are. */
-  .drawer-kpis {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(max-content, 1fr);
-  }
-  .drawer-kpis .kpi {
-    padding: 7px;
-  }
-  .drawer-kpis .kpi dt {
-    display: block;
-    overflow: hidden;
-    font-size: 10.5px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .drawer-kpis .kpi dd {
-    font-size: 15px;
   }
   .data-table td button {
     min-height: 26px;
