@@ -244,13 +244,25 @@ export function AttendanceBreakdown({
       label: "Absent",
       tone: "day-absent",
       count: employee.missed_days,
+      unit: "day",
       means: "Rostered day, no swipe, no approved leave",
     },
     {
       label: "Unrostered",
       tone: "day-unrostered",
       count: employee.unrostered_dates.length,
+      unit: "day",
       means: "Swipe on a day that is not on the roster",
+    },
+    {
+      label: "Repeat",
+      tone: "day-repeat",
+      count: employee.exceptions.includes("repeat")
+        ? weeks.filter((week) => week.some((day) => day.status === "absent"))
+            .length
+        : 0,
+      unit: "week",
+      means: "Absent in 3 or more weeks, or absent last month too",
     },
   ].filter((item) => item.count);
   return (
@@ -308,7 +320,8 @@ export function AttendanceBreakdown({
                     </span>
                   </dt>
                   <dd className="period-count">
-                    {item.count} {item.count === 1 ? "day" : "days"}
+                    {item.count} {item.unit}
+                    {item.count === 1 ? "" : "s"}
                   </dd>
                   <dd>{item.means}</dd>
                 </div>

@@ -232,20 +232,15 @@ class TestUnrostered:
 
 
 class TestTags:
-    def tags(self, item: EmployeeResult, punched: set[str] | None = None) -> list[ExceptionType]:
-        tag_exceptions([item], {"1"} if punched is None else punched, 80)
+    def tags(self, item: EmployeeResult) -> list[ExceptionType]:
+        tag_exceptions([item])
         return item.exceptions
 
     def test_clean_employee_has_no_tags(self) -> None:
         assert self.tags(result(expected=[MONDAY])) == []
 
-    def test_absent_and_low_compliance(self) -> None:
+    def test_low_compliance_is_only_absent(self) -> None:
         item = result(expected=[MONDAY, TUESDAY], missed=[TUESDAY])
-
-        assert self.tags(item) == [ExceptionType.ROSTERED_ABSENT, ExceptionType.LOW_COMPLIANCE]
-
-    def test_threshold_is_exclusive(self) -> None:
-        item = result(expected=weekdays_from(MONDAY, 5), missed=[MONDAY])
 
         assert self.tags(item) == [ExceptionType.ROSTERED_ABSENT]
 
@@ -275,35 +270,26 @@ class TestTags:
 
         assert self.tags(item) == []
 
-    def test_rostered_with_no_swipes_is_a_gap(self) -> None:
+    def test_rostered_with_no_swipes_is_only_absent(self) -> None:
         item = result(expected=[MONDAY], missed=[MONDAY])
 
-        assert ExceptionType.ROSTER_GAP in self.tags(item, set())
+        assert self.tags(item) == [ExceptionType.ROSTERED_ABSENT]
 
-    def test_nobody_expected_means_no_gap(self) -> None:
-        blank = result()
-        fully_excused = result(
-            excused={MONDAY: DayExcuse(RemarkCategory.REMOTE, "remote", "Remote")}
-        )
-
-        assert self.tags(blank, set()) == []
-        assert self.tags(fully_excused, set()) == []
-
-    def test_remark_review_is_tagged_but_is_not_open(self) -> None:
+    def test_remark_review_is_not_tagged(self) -> None:
         item = result(review_reason=RemarkReviewReason.UNRECOGNIZED)
 
-        assert self.tags(item) == [ExceptionType.REMARK_REVIEW]
+        assert self.tags(item) == []
         assert item.needs_action is False
 
     def test_summary_counts_tags_and_open_items(self) -> None:
         first = result("1", [MONDAY], [MONDAY])
         second = result("2", [MONDAY], [MONDAY], action_taken="Spoke to them")
         third = result("3", [MONDAY])
-        tag_exceptions([first, second, third], {"1", "2", "3"}, 80)
+        tag_exceptions([first, second, third])
 
         summary = summarize([first, second, third])
 
-        assert summary.exceptions == 4
+        assert summary.exceptions == 2
         assert summary.open_items == 1
 
     def test_summary_totals_excused_and_extra_days(self) -> None:
@@ -444,7 +430,7 @@ class TestSwipeOnly:
         assert [item.employee_code for item in people] == ["70002"]
         assert people[0].employee_name == "Security Staff"
         assert people[0].on_roster is False
-        assert people[0].exceptions == [ExceptionType.ROSTER_GAP]
+        assert people[0].exceptions == []
         assert people[0].swipe_dates == [MONDAY, TUESDAY]
 
     def test_name_falls_back_when_the_card_has_none(self) -> None:
@@ -683,7 +669,6 @@ class TestExports:
         on_roster = result(
             "1", [MONDAY], [MONDAY], remark="=cmd", review_reason=RemarkReviewReason.UNRECOGNIZED
         )
-        on_roster.exceptions = [ExceptionType.ROSTER_GAP]
         swipe = swipe_only_results({"70002": {MONDAY: (None, None)}}, [], {"70002": "Security"})
         issue = UploadIssue(SEP, "roster.xlsx", _issue())
 

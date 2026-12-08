@@ -1019,34 +1019,20 @@
     border-radius: 10px;
     background: var(--surface);
   }
-  .exception-filters .mini-chart-heading {
-    margin-bottom: 0;
+  .exception-total {
+    display: flex;
+    align-items: center;
+    gap: 7px;
   }
-  .exception-tag {
-    --tag-bg: var(--muted);
-    --tag-ink: var(--muted-foreground);
-    --tag-dot: var(--tag-ink);
+  .exception-total h3 {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 600;
   }
-  .exception-tag.rostered_absent {
-    --tag-bg: var(--red-soft);
-    --tag-ink: var(--red);
-  }
-  .exception-tag.low_compliance {
-    --tag-bg: var(--amber-soft);
-    --tag-ink: var(--amber-ink);
-  }
-  .exception-tag.repeat {
-    --tag-bg: var(--red);
-    --tag-ink: var(--surface);
-    --tag-dot: var(--red);
-  }
-  .exception-tag.unrostered_presence {
-    --tag-bg: var(--blue-soft);
-    --tag-ink: var(--blue);
-  }
-  .exception-tag.remark_review {
-    --tag-bg: var(--lavender);
-    --tag-ink: var(--primary);
+  .exception-total strong {
+    font-size: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
   .exception-toolbar {
     display: flex;
@@ -1195,21 +1181,6 @@
     border-radius: 999px;
     background: var(--chart-series);
   }
-  .exception-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    min-width: 170px;
-  }
-  .exception-tag {
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: var(--tag-bg);
-    color: var(--tag-ink);
-    font-size: 10.5px;
-    font-weight: 500;
-  }
-  .exception-none,
   .muted-value {
     color: var(--muted-foreground);
   }
@@ -1255,7 +1226,8 @@
     font-size: 12px;
     font-weight: 600;
   }
-  .mini-chart-heading > span {
+  .mini-chart-heading > span,
+  .mini-chart-heading > button {
     font-size: 10.5px;
     color: var(--muted-foreground);
   }
@@ -1322,48 +1294,6 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
     color: var(--muted-foreground);
-  }
-  /* Bar colors follow the exception tags in the table. */
-  .exception-bars .rostered_absent {
-    --bar: color-mix(in srgb, var(--red) 45%, var(--surface));
-  }
-  .exception-bars .low_compliance {
-    --bar: var(--amber);
-  }
-  .exception-bars .repeat {
-    --bar: var(--red);
-  }
-  .exception-bars .unrostered_presence {
-    --bar: var(--blue);
-  }
-  .exception-bars .roster_gap {
-    --bar: var(--muted-foreground);
-  }
-  .exception-bars .remark_review {
-    --bar: var(--primary);
-  }
-  .exception-bars .manager-bar-track span {
-    background: var(--bar);
-  }
-  .exception-bars li {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-  .exception-bars li > button:first-child {
-    flex: 1;
-    min-width: 0;
-  }
-  /* Undo the shared bar-row button styles so the icon keeps its round size. */
-  .exception-bars .info-tip {
-    grid-template-columns: none;
-    width: auto;
-    min-height: 0;
-    aspect-ratio: 1;
-  }
-  .exception-bars button[aria-pressed="true"] {
-    background: var(--muted);
-    font-weight: 600;
   }
 
   .workspace-drawer {
@@ -1613,7 +1543,7 @@
   }
   .period-exceptions > div {
     display: grid;
-    grid-template-columns: 96px 52px minmax(0, 1fr);
+    grid-template-columns: 96px 60px minmax(0, 1fr);
     align-items: center;
     gap: 10px;
     font-size: 12px;
@@ -1640,6 +1570,10 @@
   .day-unrostered {
     --cell-bg: var(--blue-soft);
     --cell-ink: var(--blue);
+  }
+  .day-repeat {
+    --cell-bg: var(--red);
+    --cell-ink: var(--surface);
   }
   .day-excused {
     --cell-bg: var(--lavender);
@@ -2165,10 +2099,6 @@
     grid-template-rows: auto;
     grid-template-areas: "filters" "table" "charts";
   }
-  .exception-bars {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 24px;
-  }
   .mini-charts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: none;
@@ -2276,9 +2206,6 @@
   }
 }
 @media (max-width: 480px) {
-  .exception-bars {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

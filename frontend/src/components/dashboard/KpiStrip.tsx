@@ -59,22 +59,21 @@ export function KpiStrip({
       value:
         summary?.compliance == null ? "—" : `${summary.compliance.toFixed(1)}%`,
       change,
-      means:
-        "Present days divided by rostered days. Anyone under 80% gets the Low tag.",
+      means: "Present days divided by rostered days.",
       use: "The headline number. Pick a manager or leader above to compare teams.",
     },
     {
       label: "Exceptions",
       value: count(summary?.exceptions),
       means:
-        "Total tags on rostered people. One person can have several, like Absent and Low.",
-      use: "See the Exceptions panel for the split and select one to filter the table.",
+        "Total tags on rostered people. One person can have several, like Absent and Repeat.",
+      use: "See the Exceptions column in the table for each person's number.",
     },
     {
       label: "Open items",
       value: count(summary?.open_items),
       means:
-        "People tagged Absent, Low or Repeat with no manager action recorded yet.",
+        "People tagged Absent or Repeat with no manager action recorded yet.",
       use: "Your to-do list. Send manager packs, then upload them back to close items.",
     },
   ];

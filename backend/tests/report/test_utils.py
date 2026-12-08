@@ -365,7 +365,10 @@ def test_workbook_has_all_sheets_and_neutralises_formulas() -> None:
     assert employees[2][6] == "Not applicable"
     exceptions = list(workbook["Exceptions"].iter_rows(values_only=True))
     assert exceptions[0] == ("Exception", "People")
-    assert [row[0] for row in exceptions[1:]][:2] == ["Rostered but absent", "Low compliance"]
+    assert [row[0] for row in exceptions[1:]][:2] == [
+        "Rostered but absent",
+        "Repeat non-compliance",
+    ]
     assert list(workbook["Holidays"].iter_rows(values_only=True))[1][1] == "Festival"
     trend = list(workbook["Compliance trend"].iter_rows(values_only=True))
     assert trend[1][2:] == (2, 1, 50.0)

@@ -8,10 +8,6 @@ import { Modal } from "@/components/ui/dialog";
 import { ErrorNotice, Field, Input } from "@/components/ui/primitives";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { EMPLOYEE_DEFAULTS } from "@/components/dashboard/AttendanceTable";
-import {
-  EXCEPTIONS,
-  type ExceptionType,
-} from "@/components/dashboard/ExceptionTags";
 import { errorMessage } from "@/redux/axios";
 import { showToast } from "@/utils/toast";
 import type { FilterValues, Schema } from "@/types/contracts";
@@ -61,7 +57,6 @@ export function ReportDialog({
   const sortBy = (table("sort_by") ||
     "employee_name") as Schema<"ReportEmployeeSortBy">;
   const sortOrder = (table("sort_order") || "a_to_z") as Schema<"SortOrder">;
-  const exceptionType = table("exception_type") as ExceptionType | "";
   const hasExceptions = table("has_exceptions");
   const actionStatus = table("action_status") as Schema<"ActionStatus"> | "";
   const trendView = (
@@ -77,8 +72,6 @@ export function ReportDialog({
     finding && `Finding: ${FINDING_LABELS[finding] ?? finding}`,
     reviewed && (reviewed === "true" ? "Reviewed only" : "Not reviewed only"),
     hasExceptions === "true" && "People with exceptions",
-    exceptionType &&
-      `Exception: ${EXCEPTIONS.find((item) => item.value === exceptionType)?.label}`,
     actionStatus && `Action: ${actionStatus}`,
     ...(
       [
@@ -148,7 +141,6 @@ export function ReportDialog({
                   business_unit: scope.business_unit || null,
                   level: scope.level || null,
                   office_location: scope.office_location || null,
-                  exception_type: exceptionType || null,
                   has_exceptions: hasExceptions
                     ? hasExceptions === "true"
                     : null,

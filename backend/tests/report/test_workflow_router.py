@@ -122,13 +122,13 @@ class TestReconciliation:
         totals = await summary(client, auth_headers)
 
         assert data["1"]["exceptions"] == []
-        assert data["2"]["exceptions"] == ["rostered_absent", "low_compliance"]
-        assert data["3"]["exceptions"] == ["unrostered_presence", "remark_review"]
+        assert data["2"]["exceptions"] == ["rostered_absent"]
+        assert data["3"]["exceptions"] == ["unrostered_presence"]
         assert data["3"]["unrostered_dates"] == ["2026-09-08"]
         assert data["3"]["review_reason"] == "unrecognized"
         assert data["4"]["exceptions"] == []
         assert data["5"]["exceptions"] == []
-        assert (totals["exceptions"], totals["open_items"]) == (4, 1)
+        assert (totals["exceptions"], totals["open_items"]) == (2, 1)
 
     async def test_an_override_changes_the_live_report(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -150,7 +150,7 @@ class TestReconciliation:
         item = (await rows(client, auth_headers))["3"]
         assert item["excused_days"] == 1
         assert item["scheduled_days"] == 0
-        assert "remark_review" not in item["exceptions"]
+        assert item["review_reason"] is None
 
     async def test_a_new_keyword_changes_the_live_report(
         self, client: httpx.AsyncClient, auth_headers: dict
@@ -188,16 +188,17 @@ class TestFilters:
         await seed(client, auth_headers)
 
         assert sorted(await rows(client, auth_headers, has_exceptions="true")) == ["2", "3"]
-        assert sorted(await rows(client, auth_headers, exception_type="remark_review")) == ["3"]
+        assert sorted(await rows(client, auth_headers, exception_type="unrostered_presence")) == [
+            "3"
+        ]
         assert sorted(await rows(client, auth_headers, action_status="open")) == ["2"]
 
-    async def test_swipe_only_people_appear_only_under_roster_gap(
+    async def test_swipe_only_people_stay_out_of_the_list(
         self, client: httpx.AsyncClient, auth_headers: dict
     ) -> None:
         await seed(client, auth_headers)
 
         everyone = await rows(client, auth_headers)
-        gaps = await rows(client, auth_headers, exception_type="roster_gap")
         totals = await summary(client, auth_headers)
         days = await client.get(
             "/api/reports/employees/70002/days", params=week_params(), headers=auth_headers
@@ -205,9 +206,6 @@ class TestFilters:
 
         assert "70002" not in everyone
         assert totals["employees"] == 5
-        assert gaps["70002"]["employee_name"] == "Security Staff"
-        assert gaps["70002"]["on_roster"] is False
-        assert gaps["70002"]["swipe_days"] == 1
         assert days.json()["data"]["days"][0]["status"] == "not_on_roster"
 
     async def test_filter_options(self, client: httpx.AsyncClient, auth_headers: dict) -> None:
@@ -278,7 +276,6 @@ class TestSavedReport:
             headers=auth_headers,
         )
         data = await rows(client, auth_headers, report_id=report_id)
-        gaps = await rows(client, auth_headers, report_id=report_id, exception_type="roster_gap")
         day = await client.get(
             "/api/reports/employees/1/days", params={"report_id": report_id}, headers=auth_headers
         )
@@ -291,8 +288,7 @@ class TestSavedReport:
         assert data["3"]["review_reason"] == "unrecognized"
         assert data["1"]["excused_days"] == 1
         assert data["1"]["department"] == "Eng"
-        assert data["2"]["exceptions"] == ["rostered_absent", "low_compliance"]
-        assert gaps["70002"]["employee_name"] == "Security Staff"
+        assert data["2"]["exceptions"] == ["rostered_absent"]
         assert day.json()["data"]["days"][1]["excuse"]["keyword"] == "leave"
         assert day.json()["data"]["days"][1]["status"] == "excused"
         assert swipe.json()["data"]["days"][0]["status"] == "not_on_roster"

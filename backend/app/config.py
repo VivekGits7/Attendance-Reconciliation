@@ -42,9 +42,6 @@ class Settings(BaseSettings):
         default="Asia/Kolkata", description="Timezone used for the default reporting week"
     )
     MAX_REPORT_DAYS: int = Field(default=366, ge=1, description="Longest report period in days")
-    LOW_COMPLIANCE_PERCENT: float = Field(
-        default=80, ge=0, le=100, description="Monthly compliance below this is an exception"
-    )
     PDF_RENDER_TIMEOUT_SECONDS: int = Field(
         default=60, ge=5, le=300, description="Longest time allowed to print one PDF report"
     )

@@ -19,7 +19,7 @@ import { SavedReportInput } from "@/components/reports/SavedReportInput";
 import { applyView } from "@/components/reports/savedView";
 import {
   AttendanceTable,
-  ExceptionFilters,
+  ExceptionTotal,
 } from "@/components/dashboard/AttendanceTable";
 import { CUT_NAMES, FilterBar } from "@/components/dashboard/FilterBar";
 import { KpiStrip } from "@/components/dashboard/KpiStrip";
@@ -246,7 +246,7 @@ export default function Dashboard() {
           loading={resource.loading}
         />
         <div className="noncompliance-grid">
-          <ExceptionFilters counts={dashboard?.summary.exception_counts} />
+          <ExceptionTotal counts={dashboard?.summary.exception_counts} />
           <AttendanceTable
             scope={resolvedScope}
             noRoster={dashboard?.summary.employees === 0}

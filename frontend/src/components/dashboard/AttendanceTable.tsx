@@ -8,10 +8,7 @@ import {
 } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
 import { EmployeeDrawer } from "@/components/reports/EmployeeDrawer";
-import {
-  EXCEPTIONS,
-  ExceptionTags,
-} from "@/components/dashboard/ExceptionTags";
+import { EXCEPTIONS } from "@/components/dashboard/ExceptionTags";
 import { ErrorNotice, Input, Loading } from "@/components/ui/primitives";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -121,6 +118,8 @@ export function AttendanceTable({
   }, [scopeKey]);
   const query = {
     ...filters,
+    // No screen sets this any more; ignore one left in an old link or saved view.
+    exception_type: "",
     ...scope,
     offset: previousScope === scopeKey ? (filters.offset ?? "0") : "0",
   };
@@ -248,6 +247,7 @@ export function AttendanceTable({
                       <SortHeader
                         column="exceptions"
                         label="Exceptions"
+                        className="numeric"
                         filters={filters}
                         onSort={sort}
                       />
@@ -301,8 +301,15 @@ export function AttendanceTable({
                             </span>
                           )}
                         </td>
-                        <td className="cell-tags">
-                          <ExceptionTags tags={employee.exceptions} />
+                        <td
+                          className="numeric cell-exceptions"
+                          title={EXCEPTIONS.filter((item) =>
+                            employee.exceptions.includes(item.value),
+                          )
+                            .map((item) => item.label)
+                            .join(", ")}
+                        >
+                          {employee.exceptions.length || "—"}
                         </td>
                         <td className="cell-status">
                           {employee.action_taken ? (
@@ -368,69 +375,27 @@ export function AttendanceTable({
   );
 }
 
-export function ExceptionFilters({
+export function ExceptionTotal({
   counts,
 }: {
   counts?: Schema<"ExceptionCountsData">;
 }) {
-  const [filters, setFilters] = useFilters(
-    "/api/reports/employees",
-    "employees",
-    EMPLOYEE_DEFAULTS,
-  );
-  const update = (name: string, value: string) =>
-    setFilters({ ...filters, [name]: value, offset: "0" });
-  // Bars are relative to the biggest count, so the largest exception fills the track.
-  const largest = Math.max(
-    1,
-    ...EXCEPTIONS.map((item) => counts?.[item.value] ?? 0),
+  const total = EXCEPTIONS.reduce(
+    (sum, item) => sum + (counts?.[item.value] ?? 0),
+    0,
   );
   return (
     <section
-      className="exception-filters"
-      aria-labelledby="exception-filters-title"
+      className="exception-filters exception-total"
+      aria-labelledby="exception-total-title"
     >
-      <div className="mini-chart-heading">
-        <h3 id="exception-filters-title">Exceptions</h3>
-        <span>Count</span>
-      </div>
-      <ol
-        className="manager-bars exception-bars"
-        aria-label="Filter by exception type"
-      >
-        {EXCEPTIONS.map((item) => {
-          const active = filters.exception_type === item.value;
-          const count = counts?.[item.value];
-          return (
-            <li key={item.value} className={item.value}>
-              <button
-                type="button"
-                aria-pressed={active}
-                title={`${item.label}. Select to filter.`}
-                onClick={() =>
-                  update("exception_type", active ? "" : item.value)
-                }
-              >
-                <span className="manager-bar-name">
-                  {item.short}
-                  <span className="sr-only"> ({item.label})</span>
-                </span>
-                <span className="manager-bar-track" aria-hidden>
-                  <span
-                    style={{ width: `${((count ?? 0) / largest) * 100}%` }}
-                  />
-                </span>
-                <span className="manager-bar-value">{count ?? "—"}</span>
-              </button>
-              <InfoTip
-                label={item.label}
-                means={item.means}
-                use="Click the row to show only these people."
-              />
-            </li>
-          );
-        })}
-      </ol>
+      <h3 id="exception-total-title">Total exceptions</h3>
+      <strong>{counts ? total.toLocaleString() : "—"}</strong>
+      <InfoTip
+        label="Total exceptions"
+        means="All exceptions for the people in the current filters added together: Absent, Repeat and Unrostered. One person can have several, so this counts exceptions, not people."
+        use="Each person's own number is in the Exceptions column of the table."
+      />
     </section>
   );
 }

@@ -103,11 +103,8 @@ MANAGER_HEADERS = [
 # Same order and short names as the Exceptions panel and the table tags.
 EXCEPTION_ORDER = (
     (ExceptionType.ROSTERED_ABSENT, "Absent"),
-    (ExceptionType.LOW_COMPLIANCE, "Low"),
     (ExceptionType.REPEAT, "Repeat"),
     (ExceptionType.UNROSTERED_PRESENCE, "Unrostered"),
-    (ExceptionType.ROSTER_GAP, "Roster gap"),
-    (ExceptionType.REMARK_REVIEW, "Remark"),
 )
 REMARK_CATEGORY_LABELS = {
     RemarkCategory.LEAVE: "Leave",
@@ -476,24 +473,17 @@ def absent_weeks(result: EmployeeResult) -> int:
     return len({day - timedelta(days=day.weekday()) for day in result.missed_dates})
 
 
-def tag_exceptions(results: list[EmployeeResult], punch_codes: set[str], threshold: float) -> None:
+def tag_exceptions(results: list[EmployeeResult]) -> None:
     for result in results:
         tags: list[ExceptionType] = []
         if result.missed_dates:
             tags.append(ExceptionType.ROSTERED_ABSENT)
         if result.unrostered_dates:
             tags.append(ExceptionType.UNROSTERED_PRESENCE)
-        if result.compliance is not None and result.compliance < threshold:
-            tags.append(ExceptionType.LOW_COMPLIANCE)
         if result.missed_dates and (
             absent_weeks(result) >= REPEAT_WEEKS or result.repeat_previous_month
         ):
             tags.append(ExceptionType.REPEAT)
-        # Fully excused or blank rosters expect no swipes, so they are not a gap.
-        if result.scheduled_days and result.employee_code not in punch_codes:
-            tags.append(ExceptionType.ROSTER_GAP)
-        if result.review_reason is not None:
-            tags.append(ExceptionType.REMARK_REVIEW)
         result.exceptions = tags
 
 
@@ -508,7 +498,6 @@ def swipe_only_results(
             manager_name=None,
             expected_dates=[],
             missed_dates=[],
-            exceptions=[ExceptionType.ROSTER_GAP],
             on_roster=False,
             swipe_dates=sorted(days),
         )
@@ -539,7 +528,6 @@ def load_swipe_only(raw: object) -> list[EmployeeResult]:
             manager_name=None,
             expected_dates=[],
             missed_dates=[],
-            exceptions=[ExceptionType.ROSTER_GAP],
             on_roster=False,
             swipe_dates=[date.fromisoformat(day) for day in item["dates"]],
         )
@@ -831,12 +819,8 @@ def employee_row(result: EmployeeResult, review: ReviewState | None) -> list[obj
     ]
 
 
-def exception_counts(
-    results: list[EmployeeResult], swipe_only: list[EmployeeResult]
-) -> Counter[ExceptionType]:
-    counts = Counter(tag for result in results for tag in result.exceptions)
-    counts[ExceptionType.ROSTER_GAP] += len(swipe_only)
-    return counts
+def exception_counts(results: list[EmployeeResult]) -> Counter[ExceptionType]:
+    return Counter(tag for result in results for tag in result.exceptions)
 
 
 def remark_status(result: EmployeeResult) -> str:
@@ -952,6 +936,8 @@ class ExportContent:
     generated_at: datetime
     # Swipe-only codes inside the active filters, so a manager's file holds no strangers.
     swipe_only: list[EmployeeResult] = field(default_factory=list)
+    # Codes with any swipe in the period, for the Roster gaps sheet.
+    punch_codes: set[str] = field(default_factory=set)
     data_errors: list[UploadIssue] = field(default_factory=list)
     # Every filter and choice on screen at export time, in the screen's words.
     selections: list[tuple[str, str]] = field(default_factory=list)
@@ -963,7 +949,7 @@ class ExportContent:
 
     @property
     def counts(self) -> Counter[ExceptionType]:
-        return exception_counts(self.scope_results, self.swipe_only)
+        return exception_counts(self.scope_results)
 
     def review_for(self, result: EmployeeResult) -> ReviewState | None:
         return self.reviews.get(result.employee_code) if self.reviews is not None else None
@@ -1162,7 +1148,10 @@ def export_sections(content: ExportContent) -> list[ExportSection]:
                         0,
                     ]
                     for result in content.results
-                    if result.on_roster and ExceptionType.ROSTER_GAP in result.exceptions
+                    # Fully excused or blank rosters expect no swipes, so they are not a gap.
+                    if result.on_roster
+                    and result.scheduled_days
+                    and result.employee_code not in content.punch_codes
                 ),
                 *(
                     [
@@ -1593,7 +1582,7 @@ def build_pdf_html(content: ExportContent) -> str:
     summary = content.summary
     counts = content.counts
     largest = max([counts[tag] for tag, _ in EXCEPTION_ORDER] + [1])
-    # Lowest first, the way the Compliance by manager panel reads.
+    # Lowest first, for the Every team list.
     managers = sorted(
         (stat for stat in manager_rollup(content.scope_results) if stat.compliance is not None),
         key=lambda stat: (stat.compliance, stat.manager_name.casefold()),
@@ -1646,7 +1635,10 @@ def build_pdf_html(content: ExportContent) -> str:
             }
             for tag, short in EXCEPTION_ORDER
         ],
-        lowest=manager_bars(managers[:10]),
+        # Highest first, the way the Compliance by manager panel reads.
+        highest=manager_bars(
+            sorted(managers, key=lambda stat: (-stat.ratio, stat.manager_name.casefold()))[:10]  # type: ignore[operator]
+        ),
         managers=manager_bars(managers),
         trend_text="Monthly" if content.months is not None else "Weekly",
         trend=trend_chart(

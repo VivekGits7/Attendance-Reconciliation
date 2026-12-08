@@ -191,10 +191,6 @@ async def live_period(
     return versions, holidays, times, results
 
 
-def punched_codes(times: PunchTimes) -> set[str]:
-    return {code for code, days in times.items() if days}
-
-
 async def load_context(
     date_from: date | None, date_to: date | None, report_id: uuid.UUID | None
 ) -> ReportContext:
@@ -246,7 +242,7 @@ async def load_context(
             if report.unmatched_codes is not None
             else count_unmatched(times, results)
         )
-        tag_exceptions(results, punched_codes(times), settings.LOW_COMPLIANCE_PERCENT)
+        tag_exceptions(results)
         swipe_only = load_swipe_only(report.swipe_only)
         for person in swipe_only:
             times.setdefault(
@@ -286,7 +282,7 @@ async def load_context(
     }
     for result in results:
         result.repeat_previous_month = result.employee_code in absent_last_month
-    tag_exceptions(results, punched_codes(times), settings.LOW_COMPLIANCE_PERCENT)
+    tag_exceptions(results)
     swipe_only = swipe_only_results(times, results, await card_names_between(start, end))
     return ReportContext(
         date_from=start,
@@ -336,7 +332,7 @@ async def dashboard(
     summary = summarize(results)
     top, bottom = top_and_bottom(results)
     punch_codes = context.punch_codes
-    counts = exception_counts(results, filter_scope(context.swipe_only, filters))
+    counts = exception_counts(results)
     return DashboardData(
         period=ReportPeriodData(
             date_from=context.date_from,
@@ -428,13 +424,7 @@ def select_employees(
 ) -> list[EmployeeResult]:
     if reviewed is not None and context.reviews is None:
         raise BadRequestException("The reviewed filter works on saved reports only")
-    # Swipe only people stay out of everything except the list asking for roster gaps.
-    pool = (
-        [*context.results, *context.swipe_only]
-        if filters.exception_type == ExceptionType.ROSTER_GAP
-        else context.results
-    )
-    results = filter_results(pool, filters)
+    results = filter_results(context.results, filters)
     if search and search.strip():
         needle = search.strip().casefold()
         results = [
@@ -1029,6 +1019,7 @@ async def export_report(user: User, request: ExportRequest) -> ExportFile:
         ),
         generated_at=datetime.now(ZoneInfo(settings.REPORT_TIMEZONE)),
         swipe_only=filter_scope(context.swipe_only, filters),
+        punch_codes=context.punch_codes,
         selections=export_selections(request, context.label),
         months=months,
         data_errors=await upload_issues_between(context.date_from, context.date_to),

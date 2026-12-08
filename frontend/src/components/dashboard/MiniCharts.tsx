@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { reportApi } from "@/components/reports/Reportsapi";
 import { TrendChart, type TrendPoint } from "@/components/dashboard/TrendChart";
 import { ErrorNotice } from "@/components/ui/primitives";
@@ -34,18 +36,19 @@ function ManagerChart({
   revision: number;
   onSelect: (manager: string) => void;
 }) {
+  const [highest, setHighest] = useState(true);
   const resource = useResource(
     (signal) =>
       reportApi.managers(
         queryFor("/api/reports/managers", {
           ...scope,
           sort_by: "compliance",
-          sort_order: "a_to_z",
+          sort_order: highest ? "z_to_a" : "a_to_z",
           limit: "10",
         }),
         signal,
       ),
-    JSON.stringify(scope) + revision,
+    JSON.stringify(scope) + revision + highest,
   );
   const managers = resource.data?.data.filter(
     (manager) => manager.compliance !== null,
@@ -54,7 +57,18 @@ function ManagerChart({
     <section className="mini-chart" aria-labelledby="manager-chart-title">
       <div className="mini-chart-heading">
         <h3 id="manager-chart-title">Compliance by manager</h3>
-        <span>Lowest first</span>
+        <button
+          type="button"
+          className="sort-button"
+          onClick={() => setHighest(!highest)}
+        >
+          {highest ? "Highest first" : "Lowest first"}
+          {highest ? (
+            <ArrowDown size={11} aria-hidden />
+          ) : (
+            <ArrowUp size={11} aria-hidden />
+          )}
+        </button>
       </div>
       {resource.error ? (
         <ErrorNotice error={resource.error} retry={resource.refresh} />

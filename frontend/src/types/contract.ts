@@ -779,14 +779,7 @@ export const contract: Record<string, EndpointContract> = {
         name: "exception_type",
         description: "Only this exception",
         type: "string",
-        options: [
-          "rostered_absent",
-          "unrostered_presence",
-          "low_compliance",
-          "repeat",
-          "roster_gap",
-          "remark_review",
-        ],
+        options: ["rostered_absent", "unrostered_presence", "repeat"],
         required: false,
       },
       {

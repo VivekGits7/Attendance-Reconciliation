@@ -22,10 +22,7 @@ class DayStatus(str, Enum):
 class ExceptionType(str, Enum):
     ROSTERED_ABSENT = "rostered_absent"
     UNROSTERED_PRESENCE = "unrostered_presence"
-    LOW_COMPLIANCE = "low_compliance"
     REPEAT = "repeat"
-    ROSTER_GAP = "roster_gap"
-    REMARK_REVIEW = "remark_review"
 
 
 class ActionStatus(str, Enum):
@@ -84,11 +81,6 @@ FINDING_LABELS = {
 EXCEPTION_LABELS = {
     ExceptionType.ROSTERED_ABSENT: "Rostered but absent",
     ExceptionType.UNROSTERED_PRESENCE: "Unrostered presence",
-    ExceptionType.LOW_COMPLIANCE: "Low compliance",
     ExceptionType.REPEAT: "Repeat non-compliance",
-    ExceptionType.ROSTER_GAP: "Roster gap",
-    ExceptionType.REMARK_REVIEW: "Remark review",
 }
-ACTIONABLE_EXCEPTIONS = frozenset(
-    {ExceptionType.ROSTERED_ABSENT, ExceptionType.LOW_COMPLIANCE, ExceptionType.REPEAT}
-)
+ACTIONABLE_EXCEPTIONS = frozenset({ExceptionType.ROSTERED_ABSENT, ExceptionType.REPEAT})

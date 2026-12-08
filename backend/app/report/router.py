@@ -198,8 +198,7 @@ async def get_report_employees(
     - **date_from**, **date_to**, **report_id**: same as the dashboard
     - **manager_name**, **leader**, **department**, **category**, **business_unit**: optional
     - **level**, **office_location**: optional, same as the dashboard
-    - **exception_type**: optional, rostered_absent, unrostered_presence, low_compliance, repeat
-    - exception_type also takes roster_gap or remark_review
+    - **exception_type**: optional, rostered_absent, unrostered_presence or repeat
     - **has_exceptions**: optional, true is the non-compliance view
     - **action_status**: optional, open or done
     - **search**: optional partial match on name or code
@@ -209,7 +208,7 @@ async def get_report_employees(
     - **sort_by**: employee_code, employee_name, manager_name, compliance, missed_days, exceptions
     - **sort_order**: defaults to a_to_z, latest and oldest act like z_to_a and a_to_z here
     - review is null on live reports
-    - people with swipes but no roster row only appear when exception_type is roster_gap
+    - people with swipes but no roster row are not listed, the Excel Roster gaps sheet has them
     """
     try:
         items, total = await employee_rows(

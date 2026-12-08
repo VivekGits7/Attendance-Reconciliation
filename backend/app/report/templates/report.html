@@ -51,11 +51,8 @@
   .track span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--bar, var(--primary)); }
   .value { text-align: right; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
   .bars .rostered_absent { --bar: #dd9c97; }
-  .bars .low_compliance { --bar: var(--amber); }
   .bars .repeat { --bar: var(--red); }
   .bars .unrostered_presence { --bar: var(--blue); }
-  .bars .roster_gap { --bar: var(--muted-foreground); }
-  .bars .remark_review { --bar: var(--primary); }
   .trend { display: block; width: 100%; height: auto; }
 
   .panel { margin-top: 10px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
@@ -75,11 +72,8 @@
   .tags { display: flex; flex-wrap: wrap; gap: 3px; }
   .tag { padding: 0 5px; border-radius: 3px; font-size: 11px; font-weight: 500; white-space: nowrap; }
   .tag.rostered_absent { background: var(--red-soft); color: var(--red); }
-  .tag.low_compliance { background: var(--amber-soft); color: var(--amber-ink); }
   .tag.repeat { background: var(--red); color: #fff; }
   .tag.unrostered_presence { background: var(--blue-soft); color: var(--blue); }
-  .tag.roster_gap { background: var(--muted); color: var(--muted-foreground); }
-  .tag.remark_review { background: var(--lavender); color: var(--primary); }
   .open { color: var(--amber-ink); font-weight: 500; }
   .done { color: var(--green); font-weight: 500; }
   .none { color: var(--muted-foreground); }
@@ -124,10 +118,10 @@
       </ol>
     </section>
     <section class="card">
-      <div class="card-head"><h3>Compliance by manager</h3><span>Lowest first</span></div>
-      {%- if lowest %}
+      <div class="card-head"><h3>Compliance by manager</h3><span>Highest first</span></div>
+      {%- if highest %}
       <ol class="bars">
-        {%- for item in lowest %}
+        {%- for item in highest %}
         <li><span class="name">{{ item.name }}</span><span class="track"><span style="width: {{ item.share }}%"></span></span><span class="value">{{ item.compliance }}</span></li>
         {%- endfor %}
       </ol>

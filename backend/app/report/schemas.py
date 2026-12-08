@@ -49,12 +49,7 @@ class ReportPeriodData(BaseModel):
 class ExceptionCountsData(BaseModel):
     rostered_absent: int = Field(description="People with a missed rostered day", examples=[131])
     unrostered_presence: int = Field(description="People who swiped off roster", examples=[80])
-    low_compliance: int = Field(description="People below the threshold", examples=[114])
     repeat: int = Field(description="People with repeat absence", examples=[104])
-    roster_gap: int = Field(
-        description="On the roster with no swipes, plus swipes with no roster row", examples=[163]
-    )
-    remark_review: int = Field(description="Remarks HR needs to check", examples=[0])
 
 
 class ReportSummaryData(BaseModel):
@@ -70,7 +65,7 @@ class ReportSummaryData(BaseModel):
     absent_all_days: int = Field(description="Employees absent every expected day", examples=[30])
     not_scheduled: int = Field(description="Employees with no expected days", examples=[18])
     reviewed: int = Field(description="Employees marked reviewed, saved reports only", examples=[0])
-    exceptions: int = Field(description="Exception tags across these employees", examples=[96])
+    exceptions: int = Field(description="Exception tags across these employees", examples=[62])
     open_items: int = Field(description="Employees still waiting for an action", examples=[44])
     exception_counts: ExceptionCountsData = Field(description="People per exception type")
 
@@ -135,15 +130,12 @@ DASHBOARD_EXAMPLE = {
         "absent_all_days": 30,
         "not_scheduled": 18,
         "reviewed": 0,
-        "exceptions": 96,
+        "exceptions": 62,
         "open_items": 44,
         "exception_counts": {
             "rostered_absent": 44,
             "unrostered_presence": 8,
-            "low_compliance": 30,
             "repeat": 10,
-            "roster_gap": 135,
-            "remark_review": 0,
         },
     },
     "top": [
@@ -209,7 +201,7 @@ class ReportEmployeeItem(BaseModel):
     missed_dates: list[dt.date] = Field(description="Dates without a punch")
     review: ReviewData | None = Field(description="HR review, null on live reports")
     exceptions: list[ExceptionType] = Field(
-        description="Exception tags", examples=[["rostered_absent", "low_compliance"]]
+        description="Exception tags", examples=[["rostered_absent", "repeat"]]
     )
     on_roster: bool = Field(description="False for swipes with no roster row", examples=[True])
     swipe_days: int = Field(description="Days with a swipe in the period", examples=[0])
@@ -256,7 +248,7 @@ class ReportEmployeeListResponse(PaginatedResponse):
                         "finding": "absent_all_days",
                         "missed_dates": ["2026-09-02"],
                         "review": {"reviewed": False, "note": "", "reviewed_at": None},
-                        "exceptions": ["rostered_absent", "low_compliance", "remark_review"],
+                        "exceptions": ["rostered_absent"],
                         "on_roster": True,
                         "swipe_days": 0,
                         "excused_days": 0,

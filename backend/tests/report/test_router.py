@@ -61,15 +61,12 @@ class TestDashboard:
             "absent_all_days": 1,
             "not_scheduled": 1,
             "reviewed": 0,
-            "exceptions": 6,
+            "exceptions": 3,
             "open_items": 2,
             "exception_counts": {
                 "rostered_absent": 2,
                 "unrostered_presence": 1,
-                "low_compliance": 2,
                 "repeat": 0,
-                "roster_gap": 2,
-                "remark_review": 0,
             },
         }
         assert [(item["rank"], item["employee_code"]) for item in data["top"]] == [
@@ -206,7 +203,7 @@ class TestEmployeeRows:
             "finding": "some_missed",
             "missed_dates": ["2026-09-09"],
             "review": None,
-            "exceptions": ["rostered_absent", "low_compliance"],
+            "exceptions": ["rostered_absent"],
             "on_roster": True,
             "swipe_days": 2,
             "excused_days": 0,

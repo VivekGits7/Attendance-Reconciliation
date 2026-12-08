@@ -563,8 +563,7 @@ export interface paths {
      *     - **date_from**, **date_to**, **report_id**: same as the dashboard
      *     - **manager_name**, **leader**, **department**, **category**, **business_unit**: optional
      *     - **level**, **office_location**: optional, same as the dashboard
-     *     - **exception_type**: optional, rostered_absent, unrostered_presence, low_compliance, repeat
-     *     - exception_type also takes roster_gap or remark_review
+     *     - **exception_type**: optional, rostered_absent, unrostered_presence or repeat
      *     - **has_exceptions**: optional, true is the non-compliance view
      *     - **action_status**: optional, open or done
      *     - **search**: optional partial match on name or code
@@ -574,7 +573,7 @@ export interface paths {
      *     - **sort_by**: employee_code, employee_name, manager_name, compliance, missed_days, exceptions
      *     - **sort_order**: defaults to a_to_z, latest and oldest act like z_to_a and a_to_z here
      *     - review is null on live reports
-     *     - people with swipes but no roster row only appear when exception_type is roster_gap
+     *     - people with swipes but no roster row are not listed, the Excel Roster gaps sheet has them
      */
     get: operations["get_report_employees_api_reports_employees_get"];
     put?: never;
@@ -1561,14 +1560,11 @@ export interface components {
      *           "compliance": 36.2,
      *           "employees": 173,
      *           "exception_counts": {
-     *             "low_compliance": 30,
-     *             "remark_review": 0,
      *             "repeat": 10,
-     *             "roster_gap": 135,
      *             "rostered_absent": 44,
      *             "unrostered_presence": 8
      *           },
-     *           "exceptions": 96,
+     *           "exceptions": 62,
      *           "excused_days": 6,
      *           "expected_days": 69,
      *           "extra_days": 12,
@@ -1953,41 +1949,17 @@ export interface components {
        */
       unrostered_presence: number;
       /**
-       * Low Compliance
-       * @description People below the threshold
-       * @example 114
-       */
-      low_compliance: number;
-      /**
        * Repeat
        * @description People with repeat absence
        * @example 104
        */
       repeat: number;
-      /**
-       * Roster Gap
-       * @description On the roster with no swipes, plus swipes with no roster row
-       * @example 163
-       */
-      roster_gap: number;
-      /**
-       * Remark Review
-       * @description Remarks HR needs to check
-       * @example 0
-       */
-      remark_review: number;
     };
     /**
      * ExceptionType
      * @enum {string}
      */
-    ExceptionType:
-      | "rostered_absent"
-      | "unrostered_presence"
-      | "low_compliance"
-      | "repeat"
-      | "roster_gap"
-      | "remark_review";
+    ExceptionType: "rostered_absent" | "unrostered_presence" | "repeat";
     /**
      * ExportFormat
      * @enum {string}
@@ -3649,7 +3621,7 @@ export interface components {
        * @description Exception tags
        * @example [
        *       "rostered_absent",
-       *       "low_compliance"
+       *       "repeat"
        *     ]
        */
       exceptions: components["schemas"]["ExceptionType"][];
@@ -3766,9 +3738,7 @@ export interface components {
      *           "employee_code": "10002",
      *           "employee_name": "Employee Two",
      *           "exceptions": [
-     *             "rostered_absent",
-     *             "low_compliance",
-     *             "remark_review"
+     *             "rostered_absent"
      *           ],
      *           "excused_days": 0,
      *           "finding": "absent_all_days",
@@ -4083,7 +4053,7 @@ export interface components {
       /**
        * Exceptions
        * @description Exception tags across these employees
-       * @example 96
+       * @example 62
        */
       exceptions: number;
       /**
